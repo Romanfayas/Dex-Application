@@ -1,0 +1,13 @@
+node_modules
+.next
+dist
+artifacts
+cache
+typechain-types
+.env
+.env.local
+*.log
+services/indexer/bin
+coverage
+.DS_Store
+.run

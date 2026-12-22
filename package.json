@@ -1,0 +1,22 @@
+{
+  "name": "dex-application",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "chain": "pnpm --filter contracts node",
+    "deploy:local": "pnpm --filter contracts deploy:local",
+    "seed:local": "pnpm --filter contracts seed:local",
+    "api": "pnpm --filter @dex/api dev",
+    "web": "pnpm --filter @dex/web dev",
+    "test:contracts": "pnpm --filter contracts test",
+    "stack:up": "scripts/dev-local.sh up",
+    "stack:down": "scripts/dev-local.sh down",
+    "stack:reseed": "scripts/dev-local.sh reseed",
+    "stack:status": "scripts/dev-local.sh status",
+    "test:sepolia": "cd e2e && playwright test -c sepolia.config.ts",
+    "test:e2e": "pnpm --filter @dex/e2e test",
+    "test:admin": "cd e2e && playwright test -c admin.config.ts",
+    "test:all": "pnpm test:contracts && (cd services/indexer && go test ./...) && pnpm --filter @dex/api test && scripts/dev-local.sh reseed && pnpm test:e2e && pnpm test:admin"
+  }
+}

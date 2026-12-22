@@ -1,0 +1,14 @@
+packages:
+  - "contracts"
+  - "apps/*"
+  - "services/api"
+  - "packages/*"
+  - "e2e"
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - keccak
+  - secp256k1
+  - bufferutil
+  - utf-8-validate
+  - unrs-resolver

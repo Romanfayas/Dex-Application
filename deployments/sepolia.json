@@ -1,0 +1,63 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "deployer": "0x2818bA353dFF5CB15310b438f122110d41D7b995",
+  "deployBlock": 12383929,
+  "contracts": {
+    "weth": "0x93cF78374a5E9923561E6d331E7E8e4ae3Be1678",
+    "factory": "0xE003Fde59EBffB0F4c8409Bf77Fa39A3e3d75999",
+    "router": "0xFE311D95318A487E6d9d17D780Dc7F31fB9796eE"
+  },
+  "tokens": [
+    {
+      "symbol": "WETH",
+      "name": "Wrapped Ether",
+      "decimals": 18,
+      "address": "0x93cF78374a5E9923561E6d331E7E8e4ae3Be1678",
+      "color": "#627EEA",
+      "isTest": false,
+      "isNative": false
+    },
+    {
+      "symbol": "tUSDC",
+      "name": "Test USD Coin",
+      "decimals": 6,
+      "address": "0x704e1Ad9e1bee8088aebA40E647923e2E425A80A",
+      "color": "#2775CA",
+      "isTest": true
+    },
+    {
+      "symbol": "tUSDT",
+      "name": "Test Tether USD",
+      "decimals": 6,
+      "address": "0xCe516Db3bCD6e29Ce50f5A142541B7edf6EA0C3b",
+      "color": "#26A17B",
+      "isTest": true
+    },
+    {
+      "symbol": "tDAI",
+      "name": "Test Dai",
+      "decimals": 18,
+      "address": "0xcdeC8c1803f7dC34Aeea0035859424e70Fe1c35F",
+      "color": "#F5AC37",
+      "isTest": true
+    },
+    {
+      "symbol": "tWBTC",
+      "name": "Test Wrapped BTC",
+      "decimals": 8,
+      "address": "0x3a1b94d4DE4b5EF25C7237267CbFF865c9443207",
+      "color": "#F7931A",
+      "isTest": true
+    },
+    {
+      "symbol": "tLINK",
+      "name": "Test Chainlink",
+      "decimals": 18,
+      "address": "0x72C18A866d634961Bf0C0974912c67dBdC589a31",
+      "color": "#2A5ADA",
+      "isTest": true
+    }
+  ],
+  "seeded": true
+}
