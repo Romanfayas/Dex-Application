@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { API, DEMO_ADDR, claim, connectDemoWallet, pickToken, tokenBalance, trackErrors } from "./helpers";
+import { API, DEMO_ADDR, connectDemoWallet, ensureConnected, fundDemo, pickToken, tokenBalance, trackErrors } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -12,18 +12,20 @@ test.describe("liquidity", () => {
     await connectDemoWallet(page);
     await page.getByTestId("claim-tUSDT").click();
     await expect(page.getByText(/Received .* tUSDT/).first()).toBeVisible();
-    await page.getByTestId("claim-tUSDT").click();
-    await expect(page.getByText(/Please wait \d+s/).first()).toBeVisible();
-    // one claim = $10k of tUSDT (6 decimals); the cooldown-blocked second click minted nothing
-    expect((await tokenBalance("tUSDT")) - before).toBe(10_000n * 10n ** 6n);
+    // after a claim the button turns into a disabled "Claimed" state with the next-claim countdown (no second mint is possible)
+    await expect(page.getByTestId("claim-tUSDT")).toHaveAttribute("data-claimed", "true");
+    await expect(page.getByTestId("claim-tUSDT")).toBeDisabled();
+    await expect(page.getByTestId("next-claim-tUSDT")).toContainText("Next claim in");
+    // one claim = exactly 10 stablecoins (6 decimals); nothing else was minted
+    expect((await tokenBalance("tUSDT")) - before).toBe(10n * 10n ** 6n);
     await expect(page.getByTestId("faucet-list")).toContainText("Balance:");
   });
 
   test("add liquidity to an existing pool: ratio auto-fills, shows share, creates position", async ({ page, request }) => {
     const errors = trackErrors(page);
-    await claim(page, "tUSDC"); // may already be on cooldown-free after 5s
+    await fundDemo("tUSDC", 5_000n); await fundDemo("tUSDT", 5_000n); // the faucet only drips 10 stablecoins
     await page.goto("/liquidity?a=tUSDC&b=tUSDT");
-    await expect(page.getByTestId("rk-account-button")).toBeVisible();
+    await ensureConnected(page);
     await page.getByTestId("liq-a-input").fill("1000");
     await expect(page.getByTestId("liq-b-input")).not.toHaveValue("");
     const b = Number(await page.getByTestId("liq-b-input").inputValue());
@@ -55,12 +57,12 @@ test.describe("liquidity", () => {
   });
 
   test("create a brand-new pool (tLINK/tWBTC): shows new-pool notice, becomes tradeable & indexed", async ({ page, request }) => {
-    await claim(page, "tLINK");
-    await claim(page, "tWBTC");
+    await fundDemo("tLINK", 1_000n);                                  // the faucet only drips ~$10 of each token
+    await fundDemo("tWBTC", 1n);
     await page.goto("/liquidity?a=tLINK&b=tWBTC");
-    await expect(page.getByTestId("rk-account-button")).toBeVisible();
+    await ensureConnected(page);
     await expect(page.getByTestId("liq-info")).toContainText("New pool");
-    await page.getByTestId("liq-a-input").fill("500"); // one claim ≈ $10k ≈ 738 tLINK
+    await page.getByTestId("liq-a-input").fill("500"); 
     await page.getByTestId("liq-b-input").fill("0.05");
     await expect(page.getByTestId("liq-action")).toHaveText("Approve & supply");
     await page.getByTestId("liq-action").click();
@@ -78,9 +80,9 @@ test.describe("liquidity", () => {
   });
 
   test("add liquidity with native ETH (addLiquidityETH)", async ({ page }) => {
-    await claim(page, "tDAI");
+    await fundDemo("tDAI", 5_000n);
     await page.goto("/liquidity?a=ETH&b=tDAI");
-    await expect(page.getByTestId("rk-account-button")).toBeVisible();
+    await ensureConnected(page);
     await page.getByTestId("liq-a-input").fill("0.5");
     await expect(page.getByTestId("liq-b-input")).not.toHaveValue("");
     const dai = Number(await page.getByTestId("liq-b-input").inputValue());

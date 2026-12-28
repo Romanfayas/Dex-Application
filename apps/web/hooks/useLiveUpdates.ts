@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { API_URL } from "@/lib/config";
+import { API_URL, NETWORK } from "@/lib/config";
 
 /** Server-Sent Events from the API: whenever the indexer commits new swaps, refresh backend-driven data. */
 export function useLiveUpdates() {
@@ -23,7 +23,7 @@ export function useLiveUpdates() {
     };
     const connect = () => {
       if (closed) return;
-      es = new EventSource(`${API_URL}/v1/stream`);
+      es = new EventSource(`${API_URL}/v1/stream?chain=${NETWORK}`);
       es.addEventListener("indexed", refresh);
       es.onerror = () => {
         es?.close();

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { APP_NAME, NETWORK } from "@/lib/config";
+import { APP_NAME, IS_MAINNET, net } from "@/lib/config";
 import { cn } from "@/lib/format";
 
 /** Health badge: lets the presenter spot RPC / indexer problems before the client does. */
@@ -24,7 +24,7 @@ export function Footer() {
   return (
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-faint sm:px-6">
-        <p>© {new Date().getFullYear()} {APP_NAME} · demo build on <span className="text-muted">{NETWORK}</span> · not financial advice</p>
+        <p>© {new Date().getFullYear()} {APP_NAME} · {IS_MAINNET ? "live on" : "demo build on"} <span className="text-muted">{net.name}</span> · not financial advice</p>
         <HealthBadge />
       </div>
     </footer>

@@ -2,18 +2,26 @@ import { ethers, network } from "hardhat";
 import * as fs from "fs";
 import * as path from "path";
 import { TOKENS, FARM_REWARD_PER_DAY, FARM_FUNDING } from "./config";
+import { networkByChainId } from "../../packages/networks/src";
 
 async function main() {
   const [deployer] = await ethers.getSigners();
   if (!deployer) throw new Error("No deployer account. Set DEPLOYER_PRIVATE_KEY for this network.");
   const chainId = Number((await ethers.provider.getNetwork()).chainId);
-  const name = network.name === "localhost" ? "local" : network.name;
+  // DEPLOY_NAME lets a rehearsal on a local node be recorded under a public network's name (see scripts/testnet.sh rehearse)
+  const name = process.env.DEPLOY_NAME ?? (network.name === "localhost" ? "local" : network.name);
   console.log(`Deploying to ${name} (chainId ${chainId}) as ${deployer.address}`);
 
   const startBlock = await ethers.provider.getBlockNumber();
 
-  const weth = await (await ethers.getContractFactory("WETH9")).deploy();
+  // the wrapped native coin is called WETH on Ethereum chains and WBNB on BNB Smart Chain
+  const info = networkByChainId(chainId);
+  const wrapped = info?.wrapped ?? { symbol: "WETH", name: "Wrapped Ether", color: "#627EEA" };
+  const weth = wrapped.symbol === "WETH"
+    ? await (await ethers.getContractFactory("WETH9")).deploy()
+    : await (await ethers.getContractFactory("WrappedNative")).deploy(wrapped.name, wrapped.symbol);
   await weth.waitForDeployment();
+  console.log(`  ${wrapped.symbol} -> ${await weth.getAddress()}`);
   const factory = await (await ethers.getContractFactory("DexFactory")).deploy();
   await factory.waitForDeployment();
   const router = await (await ethers.getContractFactory("DexRouter")).deploy(await factory.getAddress(), await weth.getAddress());
@@ -33,7 +41,9 @@ async function main() {
 
   const T = await ethers.getContractFactory("TestToken");
   const tokens: any[] = [];
-  for (const t of TOKENS) {
+  // on public testnets a mintable stand-in for the native coin lets the main pools be deep without spending scarce testnet coin
+  const standIn = info?.standIn ? [{ symbol: info.standIn.symbol, name: info.standIn.name, decimals: 18, color: info.standIn.color }] : [];
+  for (const t of [...TOKENS, ...standIn]) {
     const c = await T.deploy(t.name, t.symbol, t.decimals, deployer.address);
     await c.waitForDeployment();
     tokens.push({ symbol: t.symbol, name: t.name, decimals: t.decimals, address: await c.getAddress(), color: t.color, isTest: true });
@@ -64,7 +74,7 @@ async function main() {
       rewardToken: nova.address,
     },
     tokens: [
-      { symbol: "WETH", name: "Wrapped Ether", decimals: 18, address: await weth.getAddress(), color: "#627EEA", isTest: false, isNative: false },
+      { symbol: wrapped.symbol, name: wrapped.name, decimals: 18, address: await weth.getAddress(), color: wrapped.color, isTest: false, isNative: false },
       ...tokens,
     ],
     seeded: false,

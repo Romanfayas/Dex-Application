@@ -6,6 +6,7 @@ import { ErrorBox, PairIcons, Skeleton } from "@/components/ui";
 import { useAdminAction, useAdminData } from "@/hooks/useAdminData";
 import type { AdminRevenue, RevenuePolicy } from "@/lib/admin";
 import { cn, fmtUsd, shortAddr, timeAgo } from "@/lib/format";
+import { NATIVE_SYMBOL } from "@/lib/config";
 
 const SCALE_PRESETS = [
   { label: "Live", value: 1, hint: "Real indexed volume" },
@@ -256,7 +257,7 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
       ["Protocol Swap Cut (bps)", String(swapBps)],
       ["Limit Order Fee (bps)", String(limitBps)],
       ["DCA Fee (bps)", String(dcaBps)],
-      ["Launchpad Fee (ETH)", String(launchEth)],
+      [`Launchpad Fee (${NATIVE_SYMBOL})`, String(launchEth)],
       [],
       ["Metric", "Value (USD)"],
       ["Trading Volume", calc.scaledVolTf.toFixed(2)],
@@ -306,9 +307,9 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
 
   const donutSlices = [
     { label: "Swap protocol cut", value: calc.swapOwnerTf, color: "#2ee59d" },
-    { label: "Limit order fees", value: calc.limitOwnerTf, color: "#7c5cff" },
-    { label: "DCA vault fees", value: calc.dcaOwnerTf, color: "#22d3ee" },
-    { label: "Launchpad fees", value: calc.launchOwnerTf, color: "#fbbf24" },
+    { label: "Limit order fees", value: calc.limitOwnerTf, color: "#e8c99b" },
+    { label: "DCA vault fees", value: calc.dcaOwnerTf, color: "#38bdf8" },
+    { label: "Launchpad fees", value: calc.launchOwnerTf, color: "#c6985e" },
     ...(includeLpSlice ? [{ label: "LP fee share", value: calc.lpShareTf, color: "#475569" }] : []),
   ];
 
@@ -349,7 +350,7 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-semibold transition",
                   scale === p.value
-                    ? "bg-gradient-to-r from-brand to-brand-2 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#f7e2c4] via-[#e8c694] to-[#d3a368] text-[#09090b] shadow-sm"
                     : "text-muted hover:text-ink"
                 )}
               >
@@ -383,10 +384,10 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
 
       {/* HERO PROFIT BANNER */}
       <section
-        className="relative overflow-hidden rounded-3xl border border-brand/35 p-6 shadow-glow sm:p-8"
+        className="relative overflow-hidden rounded-2xl border border-brand/30 p-6 shadow-glow sm:p-8"
         style={{
           background:
-            "radial-gradient(600px 260px at 10% 0%, rgba(46,229,157,0.20), transparent 65%), radial-gradient(650px 300px at 90% 10%, rgba(124,92,255,0.28), transparent 65%), linear-gradient(145deg, rgba(18,20,42,0.96), rgba(10,12,26,0.96))",
+            "radial-gradient(600px 260px at 10% 0%, rgba(46,229,157,0.14), transparent 65%), radial-gradient(650px 300px at 90% 10%, rgba(232,201,155,0.18), transparent 65%), linear-gradient(145deg, rgba(14,15,19,0.98), rgba(7,8,10,0.98))",
         }}
         data-testid="rev-hero"
       >
@@ -454,9 +455,9 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Swap Protocol Cut", val: calc.swapOwnerTf, sub: `${(swapBps / 100).toFixed(2)}% of 0.30% swap fee`, color: "#2ee59d", spark: calc.sparkProfit },
-          { label: "Limit Order Fees", val: calc.limitOwnerTf, sub: `${data.summary.filledOrdersCount} filled · ${(limitBps / 100).toFixed(2)}% fee`, color: "#7c5cff", spark: calc.sparkVol.map((v, i) => v * (0.8 + (i % 3) * 0.15)) },
-          { label: "DCA Vault Fees", val: calc.dcaOwnerTf, sub: `${data.summary.dcaExecutionsCount} runs · ${(dcaBps / 100).toFixed(2)}% fee`, color: "#22d3ee", spark: calc.sparkCum },
-          { label: "Launchpad Fees", val: calc.launchOwnerTf, sub: `${data.summary.launchCount} launches · ${launchEth} ETH ea`, color: "#fbbf24", spark: calc.sparkProfit.map((v, i) => v * (0.5 + (i / 14))) },
+          { label: "Limit Order Fees", val: calc.limitOwnerTf, sub: `${data.summary.filledOrdersCount} filled · ${(limitBps / 100).toFixed(2)}% fee`, color: "#e8c99b", spark: calc.sparkVol.map((v, i) => v * (0.8 + (i % 3) * 0.15)) },
+          { label: "DCA Vault Fees", val: calc.dcaOwnerTf, sub: `${data.summary.dcaExecutionsCount} runs · ${(dcaBps / 100).toFixed(2)}% fee`, color: "#38bdf8", spark: calc.sparkCum },
+          { label: "Launchpad Fees", val: calc.launchOwnerTf, sub: `${data.summary.launchCount} launches · ${launchEth} ${NATIVE_SYMBOL} ea`, color: "#c6985e", spark: calc.sparkProfit.map((v, i) => v * (0.5 + (i / 14))) },
         ].map((item) => (
           <div key={item.label} className="card relative overflow-hidden p-5">
             <p className="label">{item.label}</p>
@@ -484,8 +485,8 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
                   type="button"
                   onClick={() => setChartMode(m)}
                   className={cn(
-                    "rounded-lg px-3 py-1 text-xs font-semibold capitalize transition",
-                    chartMode === m ? "bg-brand/25 text-white" : "text-muted hover:text-ink"
+                    "rounded-lg border px-3 py-1 text-xs font-semibold capitalize transition",
+                    chartMode === m ? "border-brand/35 bg-brand/15 text-gold" : "border-transparent text-muted hover:text-ink"
                   )}
                 >
                   {m}
@@ -565,7 +566,7 @@ export function RevenueDashboard({ token, onExpire }: { token: string; onExpire:
             />
             <SliderRow
               label="Launchpad listing fee"
-              valueDisplay={`${launchEth.toFixed(2)} ETH (${fmtUsd(launchEth * data.summary.ethPriceUsd)})`}
+              valueDisplay={`${launchEth.toFixed(2)} ${NATIVE_SYMBOL} (${fmtUsd(launchEth * data.summary.ethPriceUsd)})`}
               sub="Flat fee paid per fair-launch token"
               min={0} max={0.5} step={0.01} value={launchEth} onChange={setLaunchEth}
             />

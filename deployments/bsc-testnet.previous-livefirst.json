@@ -1,0 +1,77 @@
+{
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "deployer": "0x2818bA353dFF5CB15310b438f122110d41D7b995",
+  "deployBlock": 150129890,
+  "contracts": {
+    "weth": "0xf98602ef42e6b44F7d7fC623eD1dC189F106E9FC",
+    "factory": "0xFbe1CD683C3D0b81347ad1FE87A78fbe8c267d6F",
+    "router": "0x18f41fCf0D0a59D5D556B00520C8b8e402951913",
+    "limitOrderBook": "0xC06147ad17a3153F76FFA0564f8C3c285cdc3d38",
+    "dcaVault": "0x68F6CA383108F4A95eAF80772288a1Ed1781c182",
+    "farm": "0x93051Af56ec50CfC6950bb0f09b4cdE05E4d48F6",
+    "launchpad": "0x03C31EabCfa2D872f1Be9Ac53E87dCa103E85243",
+    "rewardToken": "0x89e82a794168B2879D3cafdF12a5CbF7Ec07bF1c"
+  },
+  "tokens": [
+    {
+      "symbol": "WBNB",
+      "name": "Wrapped BNB",
+      "decimals": 18,
+      "address": "0xf98602ef42e6b44F7d7fC623eD1dC189F106E9FC",
+      "color": "#F3BA2F",
+      "isTest": false,
+      "isNative": false
+    },
+    {
+      "symbol": "tUSDC",
+      "name": "Test USD Coin",
+      "decimals": 6,
+      "address": "0xa5c0192A34BB3F7a89fa29d85bD823d912e759e7",
+      "color": "#2775CA",
+      "isTest": true
+    },
+    {
+      "symbol": "tUSDT",
+      "name": "Test Tether USD",
+      "decimals": 6,
+      "address": "0x5E944dB95Cc0C9D52C8dBE1Cb1d237e3c7Dbe809",
+      "color": "#26A17B",
+      "isTest": true
+    },
+    {
+      "symbol": "tDAI",
+      "name": "Test Dai",
+      "decimals": 18,
+      "address": "0x7CE864b24b49eDAE0DEf408d121C394eDBFe8A1C",
+      "color": "#F5AC37",
+      "isTest": true
+    },
+    {
+      "symbol": "tWBTC",
+      "name": "Test Wrapped BTC",
+      "decimals": 8,
+      "address": "0x09e90720e55De0637Ac92482A5FaDa33b09ff235",
+      "color": "#F7931A",
+      "isTest": true
+    },
+    {
+      "symbol": "tLINK",
+      "name": "Test Chainlink",
+      "decimals": 18,
+      "address": "0x46c860EAe52C9b42A94D56910360f4a58961fadb",
+      "color": "#2A5ADA",
+      "isTest": true
+    },
+    {
+      "symbol": "NOVA",
+      "name": "NovaSwap Reward Token",
+      "decimals": 18,
+      "address": "0x89e82a794168B2879D3cafdF12a5CbF7Ec07bF1c",
+      "color": "#8B5CF6",
+      "isTest": true
+    }
+  ],
+  "seeded": true,
+  "seedStage": "swaps"
+}

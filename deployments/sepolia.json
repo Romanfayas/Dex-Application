@@ -2,18 +2,23 @@
   "network": "sepolia",
   "chainId": 11155111,
   "deployer": "0x2818bA353dFF5CB15310b438f122110d41D7b995",
-  "deployBlock": 12383929,
+  "deployBlock": 12402170,
   "contracts": {
-    "weth": "0x93cF78374a5E9923561E6d331E7E8e4ae3Be1678",
-    "factory": "0xE003Fde59EBffB0F4c8409Bf77Fa39A3e3d75999",
-    "router": "0xFE311D95318A487E6d9d17D780Dc7F31fB9796eE"
+    "weth": "0x629aace54a237DCC06a13a34DFA090b85a90c9aE",
+    "factory": "0x4d6bBb3a48fDE131c9993bb0b06A4253f0bbd077",
+    "router": "0x954Fee51C8dF45478c1e708f598118f9E803749e",
+    "limitOrderBook": "0x08841cCdB4F3E03BeF674aa15eC5f91C19db754b",
+    "dcaVault": "0x963fAD0acd0ceb9ADf463A095B09650B383844ae",
+    "farm": "0xA1b25318D2D1331FF7Ca3dc1A388e42ad078daeF",
+    "launchpad": "0xDE23dF396F6515317211bC4b8A355E7f1c6d19a5",
+    "rewardToken": "0x330240327a848Cb9C8B984CB46977a9B1697277C"
   },
   "tokens": [
     {
       "symbol": "WETH",
       "name": "Wrapped Ether",
       "decimals": 18,
-      "address": "0x93cF78374a5E9923561E6d331E7E8e4ae3Be1678",
+      "address": "0x629aace54a237DCC06a13a34DFA090b85a90c9aE",
       "color": "#627EEA",
       "isTest": false,
       "isNative": false
@@ -22,7 +27,7 @@
       "symbol": "tUSDC",
       "name": "Test USD Coin",
       "decimals": 6,
-      "address": "0x704e1Ad9e1bee8088aebA40E647923e2E425A80A",
+      "address": "0x429C868D4B1B8BC0E973794A91dA5ffd87e5832f",
       "color": "#2775CA",
       "isTest": true
     },
@@ -30,7 +35,7 @@
       "symbol": "tUSDT",
       "name": "Test Tether USD",
       "decimals": 6,
-      "address": "0xCe516Db3bCD6e29Ce50f5A142541B7edf6EA0C3b",
+      "address": "0x49e3BceaC566A267867DA7d1130ABF13f18764B5",
       "color": "#26A17B",
       "isTest": true
     },
@@ -38,7 +43,7 @@
       "symbol": "tDAI",
       "name": "Test Dai",
       "decimals": 18,
-      "address": "0xcdeC8c1803f7dC34Aeea0035859424e70Fe1c35F",
+      "address": "0xa92741A76E1bA61B8b3D1fE6F9CAA4350792BDb7",
       "color": "#F5AC37",
       "isTest": true
     },
@@ -46,7 +51,7 @@
       "symbol": "tWBTC",
       "name": "Test Wrapped BTC",
       "decimals": 8,
-      "address": "0x3a1b94d4DE4b5EF25C7237267CbFF865c9443207",
+      "address": "0xed612Cc2CCb025f6F3749f16f8Eb80734C9e5864",
       "color": "#F7931A",
       "isTest": true
     },
@@ -54,10 +59,41 @@
       "symbol": "tLINK",
       "name": "Test Chainlink",
       "decimals": 18,
-      "address": "0x72C18A866d634961Bf0C0974912c67dBdC589a31",
+      "address": "0x8A38A1636fE3Ee44FF06cFf86C0d70a93e867Eed",
       "color": "#2A5ADA",
+      "isTest": true
+    },
+    {
+      "symbol": "NOVA",
+      "name": "NovaSwap Reward Token",
+      "decimals": 18,
+      "address": "0x330240327a848Cb9C8B984CB46977a9B1697277C",
+      "color": "#8B5CF6",
+      "isTest": true
+    },
+    {
+      "symbol": "mETH",
+      "name": "Mock Ether (test)",
+      "decimals": 18,
+      "address": "0x3f69E2a33C51fc7B0A799FA8d599C00607Aa26cE",
+      "color": "#627EEA",
       "isTest": true
     }
   ],
-  "seeded": true
+  "seeded": true,
+  "seedPrices": {
+    "source": "Binance",
+    "at": "2026-12-24T09:58:02.257Z",
+    "usd": {
+      "WETH": 1573.14,
+      "mETH": 1573.14,
+      "tUSDC": 1,
+      "tUSDT": 1,
+      "tDAI": 1,
+      "tWBTC": 48237.07,
+      "tLINK": 7.895,
+      "NOVA": 0.5
+    }
+  },
+  "seedStage": "swaps"
 }

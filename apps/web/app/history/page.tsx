@@ -43,7 +43,7 @@ export default function HistoryPage() {
   const mounted = useMounted();
   const { address, isConnected } = useAccount();
   const { openConnectModal } = useConnectModal();
-  const q = useQuery({ queryKey: ["history", address], queryFn: () => api.history(address!), enabled: !!address, refetchInterval: 20_000 });
+  const q = useQuery({ queryKey: ["history", address], queryFn: () => api.history(address!), enabled: !!address, refetchInterval: 10_000 });
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

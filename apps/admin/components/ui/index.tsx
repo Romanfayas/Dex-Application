@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/format";
 
+export { Select, type SelectOption, type SelectProps } from "./Select";
+export { ChainBadge, chainMeta, type ChainVisual } from "./ChainBadge";
+
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("skeleton", className)} />;
 }
@@ -15,7 +18,7 @@ export function Spinner({ className }: { className?: string }) {
 type IconToken = { symbol: string; color?: string | null };
 export function TokenIcon({ token, size = 28 }: { token?: IconToken; size?: number }) {
   const sym = (token?.symbol ?? "?").replace(/^t/, "");
-  const color = token?.color ?? "#7c5cff";
+  const color = token?.color ?? "#e8c99b";
   return (
     <span
       className="inline-grid shrink-0 place-items-center rounded-full font-bold text-white shadow-inner ring-1 ring-white/15"
@@ -77,12 +80,12 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   );
 }
 
-export function StatCard({ label, value, sub, loading }: { label: string; value: React.ReactNode; sub?: React.ReactNode; loading?: boolean }) {
+export function StatCard({ label, value, sub, loading, valueClassName }: { label: string; value: React.ReactNode; sub?: React.ReactNode; loading?: boolean; valueClassName?: string }) {
   return (
-    <div className="card p-5">
+    <div className="card p-5 transition hover:border-line-2">
       <p className="label">{label}</p>
-      {loading ? <Skeleton className="mt-3 h-8 w-32" /> : <p className="tabular mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{value}</p>}
-      {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
+      {loading ? <Skeleton className="mt-3 h-8 w-32" /> : <p className={cn("tabular mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl", valueClassName)}>{value}</p>}
+      {sub && <p className="mt-1.5 text-xs text-muted">{sub}</p>}
     </div>
   );
 }

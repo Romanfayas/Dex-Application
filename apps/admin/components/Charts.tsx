@@ -113,8 +113,8 @@ export function ProfitAreaChart({
             <stop offset="100%" stopColor={accent} stopOpacity="0.02" />
           </linearGradient>
           <linearGradient id={`${id}-bar`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7c5cff" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.45" />
+            <stop offset="0%" stopColor="#e8c99b" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#2ee59d" stopOpacity="0.45" />
           </linearGradient>
         </defs>
 
@@ -179,7 +179,7 @@ export function ProfitAreaChart({
         {active && (
           <g pointerEvents="none">
             <line x1={active.x} y1={padT} x2={active.x} y2={padT + innerH} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
-            <circle cx={active.x} cy={active.y} r="5.5" fill={mode === "daily" ? "#22d3ee" : accent} stroke="#0d0f1f" strokeWidth="2.5" />
+            <circle cx={active.x} cy={active.y} r="5.5" fill={mode === "daily" ? "#e8c99b" : accent} stroke="#08090b" strokeWidth="2.5" />
           </g>
         )}
       </svg>

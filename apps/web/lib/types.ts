@@ -2,7 +2,7 @@ export interface RiskFlag { code: string; level: "info" | "warn" | "high"; label
 export interface TokenRisk { level: "none" | "info" | "warn" | "high"; flags: RiskFlag[] }
 export interface ApiToken {
   address: string; symbol: string; name: string; decimals: number; color: string | null;
-  isTest: boolean; isStable: boolean; priceUsd: number;
+  isTest: boolean; isStable: boolean; priceUsd: number; marketPriceUsd?: number | null;
   tvlUsd?: number; volume24hUsd?: number; priceChange24h?: number;
   tx24h?: number; poolCount?: number; firstPoolAt?: string | null; risk?: TokenRisk;
 }
@@ -68,4 +68,11 @@ export interface ApiLaunch {
   supply: string; tokensToLiquidity: string; ethLiquidity: string; lpLocked: string; unlockTime: number; launchedAt: number; txHash: string;
   lock: { owner: string; amount: string; unlockTime: number; withdrawn: boolean; secondsLeft: number; locked: boolean };
   indexed: boolean; priceUsd: number; marketCapUsd: number; tvlUsd: number;
+}
+
+/** One entry of GET /v1/chains: a chain of this environment, live or not (with the reason). */
+export interface ApiChain {
+  id: string; chainId: number; name: string; shortName: string; env: string; testnet: boolean;
+  native: { symbol: string; name: string; decimals: number }; explorer: string | null; faucetUrl: string | null;
+  enabled: boolean; reason: string | null;
 }

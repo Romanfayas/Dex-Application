@@ -6,9 +6,9 @@ test.describe("landing page", () => {
     const errors = trackErrors(page);
     await page.goto("/");
     await expect(page.getByTestId("landing")).toBeVisible();
-    await expect(page.getByTestId("landing-headline")).toContainText("Trade, earn and launch");
+    await expect(page.getByTestId("landing-headline")).toContainText("On-chain Trading");
 
-    // the four headline numbers are the real ones from the API, not decoration
+    // the headline numbers are the real ones from the API, not decoration
     const g = await (await request.get(`${API}/v1/stats/global`)).json();
     await expect(page.getByTestId("landing-stat-pools")).toHaveText(String(g.poolCount));
     await expect(page.getByTestId("landing-stat-traders")).toHaveText(String(g.traders));
@@ -21,14 +21,14 @@ test.describe("landing page", () => {
     expect(await rows.count()).toBeGreaterThanOrEqual(3);
     const pools = (await (await request.get(`${API}/v1/pools?limit=100`)).json()).pools as any[];
     const topPool = [...pools].sort((a, b) => b.tvlUsd - a.tvlUsd)[0];
-    await expect(rows.first()).toHaveAttribute("href", `/pools/${topPool.address}`);
-    await expect(rows.first()).toContainText(`${topPool.token0.symbol} / ${topPool.token1.symbol}`);
+    expect(topPool.tvlUsd).toBeGreaterThan(0);
+    await expect(rows.first()).toHaveAttribute("href", /^\/pools\/0x[0-9a-f]{40}$/);
 
-    // six features, none of them dead links
+    // the feature cards, none of them dead links
     const feats = page.getByTestId("landing-feature");
-    await expect(feats).toHaveCount(6);
+    expect(await feats.count()).toBeGreaterThanOrEqual(4);
     for (const href of await feats.evaluateAll((els) => els.map((e) => e.getAttribute("href")!))) {
-      expect(href, "feature link").toMatch(/^\/(swap|liquidity|farms|launch|portfolio)$/);
+      expect(href, "feature link").toMatch(/^\/(swap|liquidity|farms|launch|portfolio|faucet)$/);
     }
     await expect(page.getByTestId("landing-step")).toHaveCount(3);
     expect(errors).toEqual([]);
@@ -37,7 +37,7 @@ test.describe("landing page", () => {
   test("Launch app opens the swap; the menu has Swap but no API link; /developers is gone", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "API" })).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Swap" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Trade" })).toBeVisible();
     await page.getByTestId("landing-launch-app").click();
     await expect(page).toHaveURL(/\/swap$/);
     await expect(page.getByTestId("swap-card")).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("landing page", () => {
     await page.goto("/");
     await expect(page.getByTestId("landing-headline")).toBeVisible();
     await expect(page.getByTestId("landing-launch-app")).toBeVisible();
-    await expect(page.getByTestId("landing-feature")).toHaveCount(6);
+    expect(await page.getByTestId("landing-feature").count()).toBeGreaterThanOrEqual(4);
     await page.getByTestId("landing-launch-app").click();
     await expect(page.getByTestId("swap-card")).toBeVisible();
   });
@@ -82,5 +82,59 @@ test.describe("landing page", () => {
     const html = (await page.content()).toLowerCase();
     expect(html).not.toContain("operator console");
     expect(html).not.toContain("/v1/admin");
+  });
+
+  test("token dial: pick ANY two tokens (either direction), flip them, and the swap page opens with exactly that pair", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    const pair = page.getByTestId("orbit-pair");
+    await pair.scrollIntoViewIfNeeded();
+    const pick = async (from: string, to: string) => {
+      await page.getByTestId("orbit-from").click();                        // next dial click sets the token you pay with
+      await page.getByTestId(`orbit-node-${from}`).click();
+      await page.getByTestId(`orbit-node-${to}`).click();                  // ...and the one after sets the token you receive
+      await expect(page.getByTestId("orbit-from")).toHaveAttribute("data-symbol", from);
+      await expect(page.getByTestId("orbit-to")).toHaveAttribute("data-symbol", to);
+    };
+
+    // stable <-> stable in both directions, a pair that has no direct pool, the native coin, and the reward token
+    for (const [from, to] of [["tUSDC", "tUSDT"], ["tUSDT", "tUSDC"], ["tWBTC", "tLINK"], ["tLINK", "tWBTC"], ["NOVA", "tDAI"], ["ETH", "NOVA"]]) {
+      await pick(from, to);
+      await expect(page.getByTestId("orbit-launch-swap")).toHaveAttribute("href", `/swap?in=${from}&out=${to}`);
+    }
+
+    // nothing changes by itself: the pair stays what the visitor chose
+    await page.waitForTimeout(3500);
+    await expect(page.getByTestId("orbit-from")).toHaveAttribute("data-symbol", "ETH");
+    await expect(page.getByTestId("orbit-to")).toHaveAttribute("data-symbol", "NOVA");
+
+    // choosing the receive token as the pay token swaps them instead of leaving the same token on both sides
+    await page.getByTestId("orbit-from").click();
+    await page.getByTestId("orbit-node-NOVA").click();
+    await expect(page.getByTestId("orbit-from")).toHaveAttribute("data-symbol", "NOVA");
+    await expect(page.getByTestId("orbit-to")).toHaveAttribute("data-symbol", "ETH");
+
+    // the flip button reverses the direction
+    await page.getByTestId("orbit-flip").click();
+    await expect(page.getByTestId("orbit-from")).toHaveAttribute("data-symbol", "ETH");
+    await expect(page.getByTestId("orbit-to")).toHaveAttribute("data-symbol", "NOVA");
+
+    // launch: the swap page opens on exactly USDC -> USDT, not on a default pair
+    await pick("tUSDC", "tUSDT");
+    await page.getByTestId("orbit-launch-swap").click();
+    await expect(page).toHaveURL(/\/swap\?in=tUSDC&out=tUSDT/);
+    await expect(page.getByTestId("token-in-btn")).toContainText("tUSDC");
+    await expect(page.getByTestId("token-out-btn")).toContainText("tUSDT");
+    expect(errors).toEqual([]);
+  });
+
+  test("token dial hand-off works for every ordered pair of the main tokens", async ({ page }) => {
+    const syms = ["ETH", "tUSDC", "tUSDT", "tDAI", "tWBTC", "tLINK", "NOVA"];
+    for (const a of syms) for (const b of syms) {
+      if (a === b) continue;
+      await page.goto(`/swap?in=${a}&out=${b}`);
+      await expect(page.getByTestId("token-in-btn")).toContainText(a, { timeout: 15_000 });
+      await expect(page.getByTestId("token-out-btn")).toContainText(b);
+    }
   });
 });

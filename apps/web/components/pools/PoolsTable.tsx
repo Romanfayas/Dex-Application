@@ -10,8 +10,14 @@ export function PoolName({ pool }: { pool: ApiPool }) {
     <span className="flex items-center gap-3">
       <PairIcons a={pool.token0} b={pool.token1} size={30} />
       <span>
-        <span className="block font-semibold">{pool.token0.symbol} / {pool.token1.symbol}</span>
-        <span className="chip !px-2 !py-0 !text-[10px]">0.30%</span>
+        <span className="flex items-center gap-1.5 font-semibold text-white">
+          {pool.token0.symbol} / {pool.token1.symbol}
+          <span className="inline-grid size-3.5 place-items-center rounded-full bg-up/20 text-[9px] text-up" title="Verified pool">✓</span>
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5">
+          <span className="chip !px-2 !py-0 !text-[10px]">0.30%</span>
+          <span className="rounded-full border border-up/25 bg-up/10 px-2 py-0 text-[10px] font-medium text-up">Active</span>
+        </span>
       </span>
     </span>
   );

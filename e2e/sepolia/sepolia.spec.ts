@@ -5,7 +5,7 @@ import { createWalletClient } from "viem";
 import { sepolia } from "viem/chains";
 import deployment from "../../deployments/sepolia.json";
 
-const API = process.env.API_URL ?? "http://127.0.0.1:4111";
+const API = process.env.API_URL ?? "http://127.0.0.1:4110";
 const RPC = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 test.describe.configure({ mode: "serial" });
 
@@ -34,6 +34,7 @@ async function injectWallet(page: Page) {
     }
   });
   await page.addInitScript(() => {
+    localStorage.setItem("dex:chain", "sepolia");   // one app serves every testnet; pick Sepolia
     const listeners: Record<string, Function[]> = {};
     (window as any).ethereum = {
       isMetaMask: true,
@@ -62,9 +63,9 @@ async function claim(page: Page, symbol: string) {
 test.beforeEach(async ({ page }) => { await injectWallet(page); });
 
 test("API on Sepolia: 9 pools, reserves equal on-chain reserves", async ({ request }) => {
-  const h = await (await request.get(`${API}/healthz`)).json();
+  const h = await (await request.get(`${API}/healthz?chain=sepolia`)).json();
   expect(h.status).toBe("ok"); expect(h.indexer.stale).toBe(false);
-  const { pools } = await (await request.get(`${API}/v1/pools?limit=50`)).json();
+  const { pools } = await (await request.get(`${API}/v1/pools?limit=50&chain=sepolia`)).json();
   expect(pools.length).toBe(9);
   const pairAbi = [{ type: "function", name: "getReserves", stateMutability: "view", inputs: [], outputs: [{ type: "uint112" }, { type: "uint112" }, { type: "uint32" }] }] as const;
   for (const p of pools) {
@@ -110,7 +111,7 @@ test("swap on Sepolia: approve + swap tUSDC -> tUSDT, received matches on-chain 
   expect(Math.abs(shown - delta)).toBeLessThan(0.01);   // UI reports the real received amount
 
   // indexer (polling Sepolia every 6s) picks it up
-  await expect.poll(async () => ((await (await request.get(`${API}/v1/accounts/${account.address}/history`)).json()).items ?? []).length, { timeout: 90_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => ((await (await request.get(`${API}/v1/accounts/${account.address}/history?chain=sepolia`)).json()).items ?? []).length, { timeout: 90_000 }).toBeGreaterThan(0);
 });
 
 test("add + remove liquidity on Sepolia (tUSDC/tUSDT)", async ({ page, request }) => {
@@ -120,7 +121,7 @@ test("add + remove liquidity on Sepolia (tUSDC/tUSDT)", async ({ page, request }
   await expect(page.getByTestId("liq-b-input")).not.toHaveValue("");
   await page.getByTestId("liq-action").click();
   await expect(page.getByText("Liquidity added").first()).toBeVisible({ timeout: 150_000 });
-  await expect.poll(async () => ((await (await request.get(`${API}/v1/accounts/${account.address}/positions`)).json()).positions ?? []).length, { timeout: 90_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => ((await (await request.get(`${API}/v1/accounts/${account.address}/positions?chain=sepolia`)).json()).positions ?? []).length, { timeout: 90_000 }).toBeGreaterThan(0);
   await expect(page.getByTestId("position").first()).toBeVisible({ timeout: 90_000 });
 
   await page.getByTestId("remove-btn").first().click();

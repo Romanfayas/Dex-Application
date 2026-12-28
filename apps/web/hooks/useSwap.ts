@@ -3,20 +3,23 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { erc20Abi, maxUint256, parseEventLogs } from "viem";
-import { useAccount, usePublicClient, useReadContract, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useReadContract } from "wagmi";
+import { useWrite } from "@/hooks/useWrite";
 import { routerAbi, wethAbi } from "@dex/abi";
-import { CONTRACTS } from "@/lib/config";
+import { CONTRACTS, CHAIN_ID } from "@/lib/config";
 import { friendlyError } from "@/lib/format";
 import type { Token } from "@/lib/tokens";
 import type { Quote } from "./useQuote";
 import { useSettings } from "./useSettings";
 import { useToast } from "@/components/ui/Toast";
+import { refreshWhenIndexed } from "@/lib/refreshIndexed";
 
 export type SwapStep = "idle" | "approving" | "swapping" | "success" | "error";
 
 export function useAllowance(token?: Token, spender: `0x${string}` = CONTRACTS.router) {
   const { address } = useAccount();
   return useReadContract({
+    chainId: CHAIN_ID,
     address: token?.address,
     abi: erc20Abi,
     functionName: "allowance",
@@ -33,8 +36,8 @@ export async function chainDeadline(client: ReturnType<typeof usePublicClient>, 
 
 export function useSwap() {
   const { address } = useAccount();
-  const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const { writeContractAsync } = useWrite();
   const { settings } = useSettings();
   const toast = useToast();
   const qc = useQueryClient();
@@ -108,6 +111,7 @@ export function useSwap() {
         qc.invalidateQueries({ queryKey: ["readContract"] });
         qc.invalidateQueries({ queryKey: ["balance"] });
         qc.invalidateQueries({ queryKey: ["quote"] });
+        refreshWhenIndexed(qc);   // History/Portfolio update as soon as the indexer has the swap
         return true;
       } catch (e) {
         const msg = friendlyError(e);

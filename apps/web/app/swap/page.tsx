@@ -17,16 +17,42 @@ import { NATIVE, TOKENS, type Token, bySymbol, wrapped } from "@/lib/tokens";
 
 export default function SwapPage() {
   const [mode, setMode] = useState<"swap" | "limit" | "dca">("swap");
-  const [pair, setPair] = useState<[Token, Token]>([bySymbol("ETH") ?? NATIVE, bySymbol("tUSDC") ?? TOKENS[1]]);
+  const [pair, setPair] = useState<[Token, Token]>([NATIVE, bySymbol("tUSDC") ?? TOKENS[1]]);
   const onPairChange = useCallback((a: Token, b: Token) => setPair((p) => (p[0] === a && p[1] === b ? p : [a, b])), []);
   const pools = useQuery({ queryKey: ["pools", "all"], queryFn: () => api.pools({ limit: 200 }), staleTime: 30_000, retry: 0 });
   const stats = useQuery({ queryKey: ["stats"], queryFn: api.stats, retry: 0 });
 
   const [a, b] = pair;
-  const direct = useMemo(() => {
-    const wa = wrapped(a).toLowerCase(), wb = wrapped(b).toLowerCase();
-    const p = pools.data?.pools.find((x) => (x.token0.address === wa && x.token1.address === wb) || (x.token0.address === wb && x.token1.address === wa));
-    return p ? { pool: p, invert: p.token0.address !== wa } : null;
+  // price path for the chart: the direct pool if there is one, else the shortest chain of pools (<= 3 hops) the router can use
+  const chartRoute = useMemo(() => {
+    const list = pools.data?.pools ?? [];
+    const from = wrapped(a).toLowerCase(), to = wrapped(b).toLowerCase();
+    if (from === to) return null;
+    type Step = { pool: string; invert: boolean; tvl: number; token: string; symbol: string };
+    let best: { steps: Step[]; hops: number; minTvl: number } | null = null;
+    const walk = (at: string, steps: Step[], seen: Set<string>) => {
+      if (steps.length > 3) return;
+      if (at === to && steps.length > 0) {
+        const minTvl = Math.min(...steps.map((s) => s.tvl));
+        if (!best || steps.length < best.hops || (steps.length === best.hops && minTvl > best.minTvl)) best = { steps: [...steps], hops: steps.length, minTvl };
+        return;
+      }
+      if (best && steps.length >= best.hops) return;
+      for (const p of list) {
+        const t0 = p.token0.address, t1 = p.token1.address;
+        if (t0 !== at && t1 !== at) continue;
+        const next = t0 === at ? p.token1 : p.token0;
+        if (seen.has(next.address)) continue;
+        seen.add(next.address);
+        steps.push({ pool: p.address, invert: t0 !== at, tvl: p.tvlUsd, token: next.address, symbol: next.symbol });
+        walk(next.address, steps, seen);
+        steps.pop(); seen.delete(next.address);
+      }
+    };
+    walk(from, [], new Set([from]));
+    const r = best as { steps: Step[] } | null;
+    if (!r) return null;
+    return { legs: r.steps.map((s) => ({ pool: s.pool, invert: s.invert })), via: [a.symbol, ...r.steps.slice(0, -1).map((s) => s.symbol), b.symbol] };
   }, [pools.data, a, b]);
 
   return (
@@ -39,7 +65,7 @@ export default function SwapPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_480px]">
         <div className="order-2 space-y-6 lg:order-1">
-          <PriceChart pool={direct?.pool.address} invert={direct?.invert} base={a.symbol} quote={b.symbol} title={`${a.symbol} / ${b.symbol}`} height={360} />
+          <PriceChart legs={chartRoute?.legs} via={chartRoute?.via} base={a.symbol} quote={b.symbol} title={`${a.symbol} / ${b.symbol}`} height={360} />
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard label="Total value locked" value={fmtUsd(stats.data?.tvlUsd, true)} loading={stats.isLoading} />
             <StatCard label="24h volume" value={fmtUsd(stats.data?.volume24hUsd, true)} loading={stats.isLoading} />

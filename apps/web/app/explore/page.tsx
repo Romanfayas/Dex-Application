@@ -43,7 +43,7 @@ export default function ExplorePage() {
         <div className="card p-5">
           <h2 className="mb-1 font-semibold">Total value locked</h2>
           <p className="mb-4 text-xs text-muted">Last 14 days</p>
-          {s ? <SeriesChart data={s.tvlSeries} kind="area" color="#22d3ee" /> : <Skeleton className="h-[220px]" />}
+          {s ? <SeriesChart data={s.tvlSeries} kind="area" color="#e8c99b" /> : <Skeleton className="h-[220px]" />}
         </div>
       </div>
 

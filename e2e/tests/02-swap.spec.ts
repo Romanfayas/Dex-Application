@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { claim, connectDemoWallet, num, pickToken, resetAllowance, trackErrors } from "./helpers";
+import { API, claim, connectDemoWallet, num, pickToken, resetAllowance, trackErrors } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -133,7 +133,35 @@ test.describe("swap", () => {
     await expect(page.getByTestId("swap-route")).toBeVisible();
     // tDAI has no pool with tWBTC -> route has >= 3 nodes
     await expect.poll(async () => (await page.getByTestId("swap-route").locator("span.rounded-md").count())).toBeGreaterThanOrEqual(3);
-    await expect(page.getByText("No direct pool for this pair yet")).toBeVisible();
+    // no direct pool: the chart is still drawn, priced through the pools the swap is routed through
+    await expect(page.getByTestId("chart-via")).toBeVisible();
+    await expect(page.getByText("No direct pool for this pair yet")).toHaveCount(0);
+    await expect(page.getByTestId("chart-price")).toBeVisible({ timeout: 20_000 });
+    expect(Number((await page.getByTestId("chart-price").textContent())!.replace(/[^0-9.]/g, ""))).toBeGreaterThan(0);
+  });
+
+  test("every token pair has a working price chart and a route (no 'no pool' dead ends)", async ({ page, request }) => {
+    const toks = (await (await request.get(`${API}/v1/tokens`)).json());
+    const list = (Array.isArray(toks) ? toks : toks.tokens).filter((t: any) => !t.symbol.startsWith("FAKE"));
+    await page.goto("/swap");
+    await connectDemoWallet(page);
+    const bad: string[] = [];
+    for (const a of list) {
+      for (const b of list) {
+        if (a.symbol >= b.symbol) continue;            // one direction per pair
+        const q = await request.get(`${API}/v1/quote?tokenIn=${a.address}&tokenOut=${b.address}&amountIn=${10n ** BigInt(a.decimals)}`);
+        if (!q.ok()) bad.push(`${a.symbol}->${b.symbol} quote ${q.status()}`);
+      }
+    }
+    expect(bad).toEqual([]);
+    // pairs that have no direct pool still draw a chart
+    for (const [i, o] of [["tDAI", "tWBTC"], ["tLINK", "tUSDT"], ["tWBTC", "tLINK"]]) {
+      await pickToken(page, "in", i);
+      await pickToken(page, "out", o);
+      await expect(page.getByText("No direct pool for this pair yet")).toHaveCount(0);
+      await expect(page.getByText("No pool path between these tokens yet")).toHaveCount(0);
+      await expect(page.getByTestId("chart-price")).toBeVisible({ timeout: 20_000 });
+    }
   });
 
   test("wrap / unwrap ETH <-> WETH is 1:1", async ({ page }) => {

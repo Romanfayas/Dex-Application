@@ -8,6 +8,7 @@ import { useMounted } from "@/hooks/useMounted";
 import { api } from "@/lib/api";
 import { cn, formatAmount, fmtPrice } from "@/lib/format";
 import type { ApiDcaPlan } from "@/lib/types";
+import { NATIVE_SYMBOL } from "@/lib/config";
 
 const badge = { active: "bg-brand/15 text-brand", completed: "bg-up/15 text-up", cancelled: "bg-white/10 text-muted" } as const;
 const big = (v: string) => BigInt(v.split(".")[0] || "0");
@@ -21,10 +22,10 @@ function Row({ p, onCancel, cancelling }: { p: ApiDcaPlan; onCancel: (id: string
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase", badge[p.status])} data-testid="plan-status">{p.status}</span>
         <TokenIcon token={p.tokenIn} size={18} />
-        <span className="font-semibold">{formatAmount(big(p.amountPerCycle), p.tokenIn.decimals)} {p.nativeIn ? "ETH" : p.tokenIn.symbol}</span>
+        <span className="font-semibold">{formatAmount(big(p.amountPerCycle), p.tokenIn.decimals)} {p.nativeIn ? NATIVE_SYMBOL : p.tokenIn.symbol}</span>
         <span className="text-faint">→</span>
         <TokenIcon token={p.tokenOut} size={18} />
-        <span className="font-semibold">{p.nativeOut ? "ETH" : p.tokenOut.symbol}</span>
+        <span className="font-semibold">{p.nativeOut ? NATIVE_SYMBOL : p.tokenOut.symbol}</span>
         <span className="text-xs text-muted">every {every(p.intervalSecs)}</span>
         <span className="ml-auto text-xs text-muted">#{p.id}</span>
       </div>

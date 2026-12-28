@@ -1,10 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import pg from "pg";
 import { config } from "./config.js";
+import { currentChain } from "./chains.js";
 
 // Server-Sent Events: relays Postgres NOTIFY('dex_events') emitted by the Go indexer to browsers.
 export async function registerStream(app: FastifyInstance) {
-  const clients = new Set<(chunk: string) => void>();
+  // each browser listens to ONE chain; the indexer tags every NOTIFY with the chain it came from
+  const clients = new Set<{ chain: string; send: (chunk: string) => void }>();
   let closing = false;
 
   async function listen() {
@@ -13,7 +15,9 @@ export async function registerStream(app: FastifyInstance) {
     c.on("end", () => retry());
     c.on("notification", (m) => {
       const msg = `event: indexed\ndata: ${m.payload ?? "{}"}\n\n`;
-      for (const send of clients) send(msg);
+      let from = "";
+      try { from = String(JSON.parse(m.payload ?? "{}").chain ?? ""); } catch { /* untagged payload: send to everyone */ }
+      for (const c of clients) if (!from || from === c.chain) c.send(msg);
     });
     try {
       await c.connect();
@@ -39,9 +43,9 @@ export async function registerStream(app: FastifyInstance) {
       "Access-Control-Allow-Origin": (req.headers.origin as string) ?? "*",
     });
     res.write(`event: hello\ndata: {}\n\n`);
-    const send = (chunk: string) => res.write(chunk);
-    clients.add(send);
+    const client = { chain: currentChain().id as string, send: (chunk: string) => res.write(chunk) };
+    clients.add(client);
     const ping = setInterval(() => res.write(`: ping\n\n`), 15_000);
-    req.raw.on("close", () => { clearInterval(ping); clients.delete(send); });
+    req.raw.on("close", () => { clearInterval(ping); clients.delete(client); });
   });
 }

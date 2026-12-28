@@ -1,14 +1,17 @@
-import { API_URL } from "./config";
+import { API_URL, NETWORK } from "./config";
 import type { ApiDcaPlan, ApiFarms, ApiLaunch, ApiOrder, DiscoverTab, ApiPool, ApiQuote, ApiToken, Candle, GlobalStats, Health, HistoryItem, PoolTx, Position } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public data?: any) { super(message); }
 }
 
+/** Every request names the chain the operator is looking at (the API serves all chains of the environment). */
+export const withChain = (path: string) => `${path}${path.includes("?") ? "&" : "?"}chain=${NETWORK}`;
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
+    res = await fetch(`${API_URL}${withChain(path)}`, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
   } catch {
     throw new ApiError(0, "network", "Cannot reach the API");
   }

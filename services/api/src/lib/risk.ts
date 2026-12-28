@@ -14,9 +14,14 @@ const DAY = 86_400_000;
 export function assessRisk(t: RiskInput, now = Date.now()): Risk {
   const flags: RiskFlag[] = [];
   if (!(t.priceUsd > 0)) flags.push({ code: "no_price", level: "high", label: "No USD price", detail: "This token has no route to a stablecoin, so its value cannot be priced." });
-  if (t.tvlUsd < 1_000) flags.push({ code: "very_low_liquidity", level: "high", label: "Very low liquidity", detail: "Under $1,000 of liquidity: even small trades will move the price a lot." });
-  else if (t.tvlUsd < 25_000) flags.push({ code: "low_liquidity", level: "warn", label: "Low liquidity", detail: "Under $25,000 of liquidity: expect high price impact on larger trades." });
-  if (t.firstPoolAt) {
+  // isTest = the tokens this deployment itself created and seeded (indexed from the deployment file); anything anyone launches
+  // afterwards is not. Those seeded tokens are the operator's own, so their age says nothing about trust and a shallow pool is
+  // a property of the demo (testnet coin is scarce), not a rug-pull signal: they only get an informational note. The swap box
+  // still warns about price impact on every trade. Launched tokens keep the full warnings.
+  const own = t.isTest;
+  if (t.tvlUsd < 1_000) flags.push({ code: "very_low_liquidity", level: own ? "info" : "high", label: "Very low liquidity", detail: "Under $1,000 of liquidity: even small trades will move the price a lot." });
+  else if (t.tvlUsd < 25_000) flags.push({ code: "low_liquidity", level: own ? "info" : "warn", label: "Low liquidity", detail: "Under $25,000 of liquidity: expect high price impact on larger trades." });
+  if (t.firstPoolAt && !own) {
     const age = now - new Date(t.firstPoolAt).getTime();
     if (age < DAY) flags.push({ code: "new_token", level: "warn", label: "New token", detail: "Its first pool was created less than 24 hours ago." });
   }

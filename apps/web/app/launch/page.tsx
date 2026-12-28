@@ -12,7 +12,7 @@ import { useLaunch, type LaunchResult } from "@/hooks/useLaunch";
 import { useMounted } from "@/hooks/useMounted";
 import { useTokenStats } from "@/hooks/useTokenStats";
 import { api } from "@/lib/api";
-import { LAUNCHPAD_ENABLED } from "@/lib/config";
+import { IS_LOCAL, LAUNCHPAD_ENABLED, NATIVE_SYMBOL } from "@/lib/config";
 import { cn, formatAmount, fmtUsd, parseAmount, shortAddr } from "@/lib/format";
 import { NATIVE, colorFor } from "@/lib/tokens";
 import type { ApiLaunch } from "@/lib/types";
@@ -20,6 +20,8 @@ import type { ApiLaunch } from "@/lib/types";
 const LIQ = [50, 70, 80, 90, 100];
 const LOCKS = [{ d: 7, label: "7 days" }, { d: 30, label: "30 days" }, { d: 90, label: "90 days" }, { d: 365, label: "1 year" }];
 const DAY = 86_400;
+/** Left in the wallet for the transaction fee (test networks charge a few millionths of a coin). */
+const FEE_RESERVE = parseEther("0.0001");
 const dur = (s: number) => (s <= 0 ? "unlockable now" : s >= DAY ? `${Math.floor(s / DAY)}d ${Math.floor((s % DAY) / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(1, Math.ceil(s / 60))}m`);
 
 function LaunchRow({ l, mine, busy, onUnlock, onExtend }: { l: ApiLaunch; mine: boolean; busy: string | null; onUnlock: (id: string) => void; onExtend: (l: ApiLaunch) => void }) {
@@ -61,7 +63,7 @@ export default function LaunchPage() {
   const [symbol, setSymbol] = useState("");
   const [supplyTxt, setSupplyTxt] = useState("1000000");
   const [liq, setLiq] = useState(80);
-  const [ethTxt, setEthTxt] = useState("1");
+  const [ethTxt, setEthTxt] = useState(IS_LOCAL ? "1" : "0.001");
   const [lockDays, setLockDays] = useState(30);
   const [result, setResult] = useState<LaunchResult | null>(null);
 
@@ -86,8 +88,9 @@ export default function LaunchPage() {
     : sym.length === 0 ? "Enter a symbol"
     : !supply || supply < parseEther("1000") ? "Supply must be at least 1,000"
     : supply > parseEther("1000000000000") ? "Supply is too large (max 1 trillion)"
-    : !eth || eth < parseEther("0.001") ? "Add at least 0.001 ETH of liquidity"
-    : eth > ethBal ? "Insufficient ETH balance" : null;
+    : !eth || eth < parseEther("0.001") ? `Add at least 0.001 ${NATIVE_SYMBOL} of liquidity`
+    : eth > ethBal ? `Insufficient ${NATIVE_SYMBOL} balance`
+    : eth + FEE_RESERVE > ethBal ? `Keep a little ${NATIVE_SYMBOL} for the network fee` : null;
 
   const submit = async () => {
     if (err || !supply || !eth) return;
@@ -143,12 +146,12 @@ export default function LaunchPage() {
         <div className="card space-y-5 p-5" data-testid="launch-card">
           <div className="grid grid-cols-[1fr_120px] gap-3">
             <label className="block"><span className="label">Name</span>
-              <input className="input mt-1" placeholder="Moon Coin" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} data-testid="launch-name" /></label>
+              <input className="input mt-1 rounded-xl border border-line-2 bg-white/[0.05] px-3 py-2.5 text-ink placeholder:text-muted focus:border-brand/60" placeholder="Moon Coin" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} data-testid="launch-name" /></label>
             <label className="block"><span className="label">Symbol</span>
-              <input className="input mt-1 uppercase" placeholder="MOON" maxLength={11} value={symbol} onChange={(e) => setSymbol(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase())} data-testid="launch-symbol" /></label>
+              <input className="input mt-1 uppercase rounded-xl border border-line-2 bg-white/[0.05] px-3 py-2.5 text-ink placeholder:text-muted focus:border-brand/60" placeholder="MOON" maxLength={11} value={symbol} onChange={(e) => setSymbol(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase())} data-testid="launch-symbol" /></label>
           </div>
           <label className="block"><span className="label">Total supply</span>
-            <input className="input tabular mt-1" inputMode="decimal" value={supplyTxt} onChange={(e) => /^\d*\.?\d*$/.test(e.target.value) && setSupplyTxt(e.target.value)} data-testid="launch-supply" /></label>
+            <input className="input tabular mt-1 rounded-xl border border-line-2 bg-white/[0.05] px-3 py-2.5 text-ink placeholder:text-muted focus:border-brand/60" inputMode="decimal" value={supplyTxt} onChange={(e) => /^\d*\.?\d*$/.test(e.target.value) && setSupplyTxt(e.target.value)} data-testid="launch-supply" /></label>
 
           <div>
             <span className="label">Share of supply for the pool</span>
@@ -157,9 +160,9 @@ export default function LaunchPage() {
             </div>
           </div>
 
-          <label className="block"><span className="label">ETH to add to the pool</span>
+          <label className="block"><span className="label">{NATIVE_SYMBOL} to add to the pool</span>
             <div className="relative mt-1">
-              <input className="input tabular pr-24" inputMode="decimal" value={ethTxt} onChange={(e) => /^\d*\.?\d*$/.test(e.target.value) && setEthTxt(e.target.value)} data-testid="launch-eth" />
+              <input className="input tabular rounded-xl border border-line-2 bg-white/[0.05] px-3 py-2.5 text-ink placeholder:text-muted focus:border-brand/60 pr-24" inputMode="decimal" value={ethTxt} onChange={(e) => /^\d*\.?\d*$/.test(e.target.value) && setEthTxt(e.target.value)} data-testid="launch-eth" />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">Bal {formatAmount(ethBal, 18, 4)}</span>
             </div></label>
 
@@ -177,7 +180,7 @@ export default function LaunchPage() {
               <div className="flex justify-between"><dt className="text-muted">Starting price</dt><dd className="tabular" data-testid="pv-price" data-value={pv.priceEth}>{pv.priceEth < 0.0001 ? pv.priceEth.toExponential(2) : pv.priceEth.toFixed(6)} ETH{pv.priceUsd > 0 ? ` (${fmtUsd(pv.priceUsd)})` : ""}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Fully diluted value</dt><dd className="tabular" data-testid="pv-fdv" data-value={pv.fdvUsd}>{fmtUsd(pv.fdvUsd)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Starting liquidity</dt><dd className="tabular" data-testid="pv-liquidity" data-value={pv.liqUsd}>{fmtUsd(pv.liqUsd)}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Liquidity locked until</dt><dd className="tabular" data-testid="pv-unlock">{new Date(unlockAt * 1000).toLocaleDateString()}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Liquidity locked until</dt><dd className="tabular" data-testid="pv-unlock" suppressHydrationWarning>{new Date(unlockAt * 1000).toLocaleDateString()}</dd></div>
             </dl>
           )}
           <p className="text-xs text-muted">The token is a plain ERC-20 with 18 decimals: no owner, no minting, no taxes. You can&apos;t change it after launch.</p>

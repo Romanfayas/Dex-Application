@@ -8,6 +8,7 @@ import { wagmiConfig } from "@/lib/wagmi";
 import { ToastProvider } from "@/components/ui/Toast";
 import { SettingsProvider } from "@/hooks/useSettings";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
+import { ChainProvider } from "@/components/layout/ChainProvider";
 
 function Live() {
   useLiveUpdates();
@@ -23,12 +24,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider
           modalSize="compact"
-          theme={darkTheme({ accentColor: "#7c5cff", accentColorForeground: "white", borderRadius: "large", overlayBlur: "small" })}
+          theme={darkTheme({ accentColor: "#f5f6f8", accentColorForeground: "#040406", borderRadius: "large", overlayBlur: "small" })}
         >
           <SettingsProvider>
             <ToastProvider>
-              <Live />
-              {children}
+              <ChainProvider>
+                <Live />
+                {children}
+              </ChainProvider>
             </ToastProvider>
           </SettingsProvider>
         </RainbowKitProvider>

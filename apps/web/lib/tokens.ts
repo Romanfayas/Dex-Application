@@ -1,5 +1,4 @@
-import deployment from "@/config/deployment.json";
-import { CONTRACTS } from "./config";
+import { CHAIN_ID, CONTRACTS, NATIVE_NAME, NATIVE_SYMBOL, deployment, net, subscribeChain } from "./config";
 
 export interface Token {
   address: `0x${string}`;
@@ -13,29 +12,39 @@ export interface Token {
 
 export const NATIVE_ADDRESS = "0x0000000000000000000000000000000000000000" as const;
 
-export const NATIVE: Token = {
-  address: NATIVE_ADDRESS,
-  symbol: "ETH",
-  name: "Ether",
-  decimals: 18,
-  color: "#627EEA",
-  isNative: true,
-};
+// The token list belongs to the CURRENT chain: it is rebuilt whenever the visitor switches chain (live exports).
+export let NATIVE: Token = nativeToken();
+export let TOKENS: Token[] = [];
+export let POPULAR: string[] = [];
 
-const deployed: Token[] = deployment.tokens.map((t) => ({
-  address: t.address as `0x${string}`,
-  symbol: t.symbol,
-  name: t.name,
-  decimals: t.decimals,
-  color: t.color ?? "#7c5cff",
-  isTest: t.isTest,
-}));
+function nativeToken(): Token {
+  return {
+    address: NATIVE_ADDRESS,
+    symbol: NATIVE_SYMBOL,                // ETH on Sepolia, tBNB on BNB testnet
+    name: NATIVE_NAME,
+    decimals: 18,
+    color: net.wrapped.color,
+    isNative: true,
+  };
+}
 
-export const TOKENS: Token[] = [NATIVE, ...deployed];
+function rebuild() {
+  NATIVE = nativeToken();
+  const deployed: Token[] = (deployment.tokens as { symbol: string; name: string; decimals: number; address: string; color?: string; isTest?: boolean }[]).map((t) => ({
+    address: t.address as `0x${string}`,
+    symbol: t.symbol,
+    name: t.name,
+    decimals: t.decimals,
+    color: t.color ?? "#7c5cff",
+    isTest: t.isTest,
+  }));
+  TOKENS = [NATIVE, ...deployed];
+  POPULAR = [NATIVE_SYMBOL, "tUSDC", "tWBTC", "tDAI"];
+}
+rebuild();
+subscribeChain(() => { rebuild(); extra.clear(); version++; subs.forEach((f) => f()); });
 
-export const POPULAR = ["ETH", "tUSDC", "tWBTC", "tDAI"];
-
-/** Address used on-chain (native ETH is wrapped as WETH inside the router path). */
+/** Address used on-chain (the native coin is wrapped inside the router path). */
 export const wrapped = (t: Token): `0x${string}` => (t.isNative ? CONTRACTS.weth : t.address);
 
 // ---- dynamic tokens: anything the backend has seen (e.g. tokens created on the launchpad) plus tokens the user imported.
@@ -44,7 +53,7 @@ let version = 0;
 const subs = new Set<() => void>();
 export const tokenListVersion = () => version;
 export const subscribeTokenList = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
-const IMPORT_KEY = "nova.importedTokens";
+const importKey = () => `nova.importedTokens.${CHAIN_ID}`;   // imported tokens are per chain
 
 /** Deterministic icon colour for tokens that have none. */
 export const colorFor = (address: string) => `hsl(${parseInt(address.slice(2, 8), 16) % 360} 70% 55%)`;
@@ -62,11 +71,11 @@ export const allTokens = (): Token[] => [...TOKENS, ...extra.values()];
 
 export function loadImportedTokens(): Token[] {
   if (typeof window === "undefined") return [];
-  try { return (JSON.parse(localStorage.getItem(IMPORT_KEY) ?? "[]") as Token[]).filter((t) => /^0x[0-9a-fA-F]{40}$/.test(t.address)); } catch { return []; }
+  try { return (JSON.parse(localStorage.getItem(importKey()) ?? "[]") as Token[]).filter((t) => /^0x[0-9a-fA-F]{40}$/.test(t.address)); } catch { return []; }
 }
 export function importToken(t: Token) {
   const list = loadImportedTokens().filter((x) => x.address.toLowerCase() !== t.address.toLowerCase());
-  try { localStorage.setItem(IMPORT_KEY, JSON.stringify([...list, t])); } catch { /* storage unavailable: still usable this session */ }
+  try { localStorage.setItem(importKey(), JSON.stringify([...list, t])); } catch { /* storage unavailable: still usable this session */ }
   registerTokens([t]);
 }
 

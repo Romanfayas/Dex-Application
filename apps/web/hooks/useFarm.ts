@@ -3,24 +3,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { erc20Abi, maxUint256 } from "viem";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient } from "wagmi";
+import { useWrite } from "@/hooks/useWrite";
 import { lpFarmAbi } from "@dex/abi";
 import { useToast } from "@/components/ui/Toast";
-import { CONTRACTS } from "@/lib/config";
+import { CONTRACTS, CHAIN_ID } from "@/lib/config";
 import { friendlyError } from "@/lib/format";
 
 type Action = "approve" | "deposit" | "withdraw" | "harvest";
 
 export function useFarm() {
   const { address } = useAccount();
-  const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const { writeContractAsync } = useWrite();
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null); // `${pid}:${action}`
 
+  // The public RPC can answer from a node that is a block behind, so re-read a few times after the receipt.
   const refresh = useCallback(() => {
-    for (const k of ["readContracts", "readContract", "balance", "farms", "positions"]) qc.invalidateQueries({ queryKey: [k] });
+    const now = () => { for (const k of ["readContracts", "readContract", "balance", "farms", "positions"]) qc.invalidateQueries({ queryKey: [k] }); };
+    now();
+    for (const ms of [2_000, 5_000, 10_000]) setTimeout(now, ms);
   }, [qc]);
 
   const run = useCallback(async (pid: number, action: Action, title: string, done: string, send: () => Promise<`0x${string}`>) => {

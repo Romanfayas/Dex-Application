@@ -1,12 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { pool } from "./db.js";
-import { config, deployment } from "./config.js";
+import { config } from "./config.js";
+import { adminAddresses, allSlots, defaultChain, deployment, faucet, forEachChain, net, publicClient } from "./chains.js";
 import { isAddress, num, tokenJson } from "./lib/format.js";
 import { bestRoute, type PoolEdge } from "./lib/router.js";
 import { assessRisk } from "./lib/risk.js";
-import { adminAddresses } from "./lib/adminAuth.js";
-import { claimAmountFor, faucetAddress, mintToken, publicClient, sendEth } from "./lib/faucet.js";
+import { marketCache } from "./lib/market.js";
+import { claimAmountFor, dripPriceUsd } from "./lib/faucet.js";
 
 class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public extra?: object) { super(message); }
@@ -50,11 +51,12 @@ function poolJson(r: any, tokens: Map<string, any>) {
 
 export async function registerRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ health / config
-  app.get("/healthz", async () => {
+  // Health of the chain this request is about (db, rpc, indexer). Used for the top-level fields of /healthz and per chain below.
+  const chainHealth = async () => {
     const t0 = Date.now();
     await pool.query("SELECT 1");
     const dbMs = Date.now() - t0;
-    const st = (await pool.query(`SELECT last_block, head_block, updated_at FROM indexer_state WHERE key='main'`)).rows[0];
+    const st = (await pool.query(`SELECT last_block, head_block, updated_at, EXTRACT(EPOCH FROM (now() - updated_at)) * 1000 AS age_ms FROM indexer_state WHERE key='main'`)).rows[0];
     let chainBlock: number | null = null, rpcMs: number | null = null;
     try {
       const t1 = Date.now();
@@ -62,28 +64,64 @@ export async function registerRoutes(app: FastifyInstance) {
       rpcMs = Date.now() - t1;
     } catch { /* rpc down */ }
     const lag = st && chainBlock !== null ? Math.max(0, chainBlock - Number(st.last_block)) : null;
-    const stale = st ? Date.now() - new Date(st.updated_at).getTime() > 30_000 : true;
+    const stale = st ? Number(st.age_ms) > 30_000 : true;
     return {
       status: chainBlock === null ? "degraded" : lag !== null && lag > 20 ? "degraded" : "ok",
       db: { ok: true, ms: dbMs },
       rpc: { ok: chainBlock !== null, blockNumber: chainBlock, ms: rpcMs },
       indexer: st ? { lastBlock: Number(st.last_block), headBlock: Number(st.head_block), lagBlocks: lag, updatedAt: st.updated_at, stale } : null,
     };
+  };
+
+  // The top-level fields describe the requested chain (?chain=, default chain otherwise); `chains` summarises all of them.
+  app.get("/healthz", async () => {
+    const own = await chainHealth();
+    const all = await forEachChain(async () => { const h = await chainHealth(); return { status: h.status, blockNumber: h.rpc.blockNumber, lagBlocks: h.indexer?.lagBlocks ?? null, stale: h.indexer?.stale ?? true }; });
+    const chains = [
+      ...all.map((r) => ({ id: r.chain.id, enabled: true, ...(r.value ?? { status: "down", error: r.error }) })),
+      ...allSlots().filter((s) => !s.enabled).map((s) => ({ id: s.id, enabled: false, status: "disabled", reason: s.reason })),
+    ];
+    const status = own.status === "ok" && chains.every((c) => !c.enabled || c.status === "ok") ? "ok" : "degraded";
+    return { ...own, status, env: config.chainEnv, chain: net.id, chains };
   });
 
+  // Every chain of this environment, enabled or not (with the reason), for the network menus and the admin console.
+  app.get("/v1/chains", async () => ({
+    env: config.chainEnv,
+    default: defaultChain()?.id ?? null,
+    chains: allSlots().map((s) => ({
+      id: s.id, chainId: s.net.chainId, name: s.net.name, shortName: s.net.shortName, native: s.net.native, wrapped: s.net.wrapped,
+      explorer: s.net.explorer, faucetUrl: s.net.faucetUrl, testnet: s.net.testnet, env: s.net.env,
+      enabled: s.enabled, reason: s.reason ?? null,
+      contracts: s.chain?.deployment.contracts ?? null,
+    })),
+  }));
+
+  // what one faucet claim pays for each test token (exact amounts, so the page can show "0.021 tWBTC", not just a dollar value)
+  const faucetDrips = async () => {
+    const rows = (await pool.query(`SELECT address, symbol, decimals, price_usd, is_stable FROM tokens WHERE is_test ORDER BY symbol`)).rows;
+    return rows.map((r: any) => {
+      const price = dripPriceUsd(marketCache.get(String(r.symbol))?.price, num(r.price_usd));
+      const amount = claimAmountFor(price, Number(r.decimals), r.symbol, !!r.is_stable);
+      return { address: String(r.address), symbol: String(r.symbol), amount: amount.toString(), decimals: Number(r.decimals), usd: (Number(amount) / 10 ** Number(r.decimals)) * (r.is_stable ? 1 : price) };
+    });
+  };
+
   app.get("/v1/config", async () => ({
+    env: config.chainEnv,
     network: deployment.network,
+    networkInfo: { id: net.id, name: net.name, shortName: net.shortName, chainId: net.chainId, native: net.native, wrapped: net.wrapped, explorer: net.explorer, faucetUrl: net.faucetUrl, testnet: net.testnet },
     chainId: deployment.chainId,
     contracts: deployment.contracts,
     deployBlock: deployment.deployBlock,
     limitOrderBook: deployment.contracts.limitOrderBook ?? null,
     dcaVault: deployment.contracts.dcaVault ?? null,
     farm: deployment.contracts.farm ?? null,
-    admins: adminAddresses,
+    admins: adminAddresses(),
     adminAuth: { password: Object.keys(config.adminUsers).length > 0, googleClientId: config.googleClientId || null },
     launchpad: deployment.contracts.launchpad ?? null,
     keeper: { enabled: config.keeperEnabled && !!config.keeperKey && !!(deployment.contracts.limitOrderBook || deployment.contracts.dcaVault), intervalMs: config.keeperIntervalMs },
-    faucet: { enabled: config.faucetEnabled && !!faucetAddress, usdPerClaim: config.faucetUsdPerClaim, cooldownSec: config.faucetCooldownSec, ethAmount: config.faucetEthAmount },
+    faucet: { enabled: config.faucetEnabled && !!faucet.address, usdPerClaim: config.faucetUsdPerClaim, cooldownSec: config.faucetCooldownSec, ethAmount: faucet.ethAmount, drips: await faucetDrips() },
   }));
 
   // ------------------------------------------------------------------ tokens
@@ -108,12 +146,27 @@ export async function registerRoutes(app: FastifyInstance) {
     const base = { ...tokenJson(r), tvlUsd: num(r.tvl), volume24hUsd: num(r.vol24), tx24h: Number(r.tx24), priceChange24h: p24 && p24 > 0 ? ((price - p24) / p24) * 100 : 0 };
     const firstPoolAt = r.first_pool_at ?? null;
     const flag = r.flag_status ? { status: r.flag_status as string, reason: (r.flag_reason as string) ?? "" } : null;
-    return { ...base, poolCount: Number(r.pool_count), firstPoolAt, flag, risk: assessRisk({ ...base, poolCount: Number(r.pool_count), firstPoolAt, adminFlag: flag }) };
+    const mk = marketCache.get(String(r.symbol));
+    const marketPriceUsd = mk ? mk.price : null;      // live price of the real asset this token follows (null if none)
+    return { ...base, marketPriceUsd, poolCount: Number(r.pool_count), firstPoolAt, flag, risk: assessRisk({ ...base, isTest: base.isTest || (net.testnet && String(r.address).toLowerCase() === deployment.contracts.weth.toLowerCase()), poolCount: Number(r.pool_count), firstPoolAt, adminFlag: flag }) };
   };
 
   app.get("/v1/tokens", async () => {
     const { rows } = await pool.query(`${TOKEN_SQL} ORDER BY tvl DESC`);
     return { tokens: rows.map(tokenWithStats).filter((t) => t.flag?.status !== "hidden") };   // hidden tokens are delisted
+  });
+
+  // Live market prices next to what the pools say, so a client can see the exchange follows the real market.
+  app.get("/v1/market", async () => {
+    const tk = new Map((await pool.query(`SELECT symbol, price_usd FROM tokens`)).rows.map((r) => [r.symbol as string, num(r.price_usd)]));
+    const { rows } = await pool.query(`SELECT symbol, label, price_usd, source, updated_at FROM market_prices ORDER BY symbol`);
+    return {
+      enabled: config.marketPrices,
+      prices: rows.filter((r) => tk.has(r.symbol)).map((r) => {
+        const market = Number(r.price_usd), poolPrice = tk.get(r.symbol) ?? null;
+        return { symbol: r.symbol, asset: r.label, marketUsd: market, poolUsd: poolPrice, deviationPct: poolPrice && market > 0 ? ((poolPrice - market) / market) * 100 : null, source: r.source, updatedAt: r.updated_at };
+      }),
+    };
   });
 
   // Discovery tabs (Jupiter/1inch style). Stablecoins never "trend" or "gain": their price is pinned.
@@ -348,38 +401,77 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ faucet (testnet only)
-  app.post("/v1/faucet", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
-    if (!config.faucetEnabled || !faucetAddress) throw new ApiError(503, "faucet_disabled", "Faucet is disabled on this network");
+  app.get("/v1/faucet/status", async (req) => {
+    const { address } = addrParam.parse(req.query);
+    const cd = config.faucetCooldownSec;
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (token)
+         token,
+         amount::text AS amount,
+         tx_hash,
+         claimed_at,
+         claimed_at + ($2 || ' seconds')::interval AS next_claim_at,
+         GREATEST(0, CEIL(EXTRACT(EPOCH FROM (claimed_at + ($2 || ' seconds')::interval - now()))))::int AS retry_after_sec
+       FROM faucet_claims
+       WHERE address=$1 AND claimed_at > now() - ($2 || ' seconds')::interval
+       ORDER BY token, claimed_at DESC`,
+      [address, cd]
+    );
+    const claimed: Record<string, { amount: string; txHash: string | null; claimedAt: string; nextClaimAt: string; retryAfterSec: number }> = {};
+    for (const r of rows) {
+      claimed[String(r.token).toLowerCase()] = {
+        amount: String(r.amount),
+        txHash: r.tx_hash ?? null,
+        claimedAt: new Date(r.claimed_at).toISOString(),
+        nextClaimAt: new Date(r.next_claim_at).toISOString(),
+        retryAfterSec: Number(r.retry_after_sec),
+      };
+    }
+    return { address, cooldownSec: cd, claimed };
+  });
+
+  app.post("/v1/faucet", { config: { rateLimit: { max: config.faucetPerMin, timeWindow: "1 minute" } } }, async (req) => {
+    if (!config.faucetEnabled || !faucet.address) throw new ApiError(503, "faucet_disabled", "Faucet is disabled on this network");
     const body = z.object({ address: z.string().refine(isAddress, "invalid address"), token: z.string().min(1).max(64) }).parse(req.body);
     const to = body.address.toLowerCase() as `0x${string}`;
-    const key = body.token.toUpperCase() === "ETH" ? "ETH" : body.token.toLowerCase();
+    // the chain's own coin can be asked for by its symbol (ETH, tBNB) or as NATIVE
+    const wantsNative = [net.native.symbol.toUpperCase(), "ETH", "NATIVE"].includes(body.token.toUpperCase());
+    const key = wantsNative ? "ETH" : body.token.toLowerCase();
 
     let tokenRow: any = null;
     if (key !== "ETH") {
       tokenRow = (await pool.query(`SELECT * FROM tokens WHERE address=$1 OR lower(symbol)=$1`, [key])).rows[0];
       if (!tokenRow) throw new ApiError(404, "unknown_token", "Unknown token");
-      if (!tokenRow.is_test) throw new ApiError(400, "not_mintable", `${tokenRow.symbol} cannot be minted - wrap ETH instead`);
+      if (!tokenRow.is_test) throw new ApiError(400, "not_mintable", `${tokenRow.symbol} cannot be minted - wrap ${net.native.symbol} instead`);
     }
     const claimKey = key === "ETH" ? "ETH" : tokenRow.address;
 
     const recent = (await pool.query(
-      `SELECT EXTRACT(EPOCH FROM (claimed_at + ($3 || ' seconds')::interval - now()))::int AS wait
-       FROM faucet_claims WHERE address=$1 AND token=$2 AND claimed_at > now() - ($3 || ' seconds')::interval
+      `SELECT
+         claimed_at + ($3 || ' seconds')::interval AS next_claim_at,
+         GREATEST(1, CEIL(EXTRACT(EPOCH FROM (claimed_at + ($3 || ' seconds')::interval - now()))))::int AS wait
+       FROM faucet_claims
+       WHERE address=$1 AND token=$2 AND claimed_at > now() - ($3 || ' seconds')::interval
        ORDER BY claimed_at DESC LIMIT 1`, [to, claimKey, config.faucetCooldownSec])).rows[0];
-    if (recent) throw new ApiError(429, "cooldown", `Please wait ${recent.wait}s before claiming this token again`, { retryAfterSec: Number(recent.wait) });
+    if (recent) {
+      const wait = Number(recent.wait);
+      const nextClaimAt = new Date(recent.next_claim_at).toISOString();
+      throw new ApiError(429, "cooldown", `Already claimed. Next claim available in ${wait}s`, { retryAfterSec: wait, nextClaimAt });
+    }
 
     const claimId = (await pool.query(`INSERT INTO faucet_claims(address, token, amount, ip) VALUES($1,$2,0,$3) RETURNING id`, [to, claimKey, req.ip])).rows[0].id;
     try {
       let hash: string, amount: bigint, symbol: string, decimals = 18;
       if (key === "ETH") {
-        hash = await sendEth(to); amount = BigInt(Math.round(Number(config.faucetEthAmount) * 1e18)); symbol = "ETH";
+        hash = await faucet.sendEth(to); amount = BigInt(Math.round(Number(faucet.ethAmount) * 1e18)); symbol = net.native.symbol;
       } else {
         decimals = Number(tokenRow.decimals); symbol = tokenRow.symbol;
-        amount = claimAmountFor(num(tokenRow.price_usd), decimals);
-        hash = await mintToken(tokenRow.address, to, amount);
+        amount = claimAmountFor(dripPriceUsd(marketCache.get(String(tokenRow.symbol))?.price, num(tokenRow.price_usd)), decimals, tokenRow.symbol, !!tokenRow.is_stable);
+        hash = await faucet.mint(tokenRow.address, to, amount);
       }
       await pool.query(`UPDATE faucet_claims SET amount=$2::numeric, tx_hash=$3 WHERE id=$1`, [claimId, amount.toString(), hash]);
-      return { ok: true, txHash: hash, symbol, amount: amount.toString(), decimals };
+      const nextClaimAt = new Date(Date.now() + config.faucetCooldownSec * 1000).toISOString();
+      return { ok: true, txHash: hash, symbol, amount: amount.toString(), decimals, nextClaimAt, retryAfterSec: config.faucetCooldownSec };
     } catch (e: any) {
       await pool.query(`DELETE FROM faucet_claims WHERE id=$1`, [claimId]);
       throw new ApiError(502, "faucet_failed", e?.shortMessage ?? e?.message ?? "Faucet transaction failed");

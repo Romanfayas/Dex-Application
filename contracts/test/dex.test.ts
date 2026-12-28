@@ -205,3 +205,32 @@ describe("DEX (V2-style AMM)", () => {
 });
 
 import { anyValue } from "@nomicfoundation/hardhat-chai-matchers/withArgs";
+
+describe("WrappedNative (WBNB etc.)", () => {
+  it("has the configured name/symbol and wraps and unwraps like WETH9", async () => {
+    const [a] = await ethers.getSigners();
+    const w = await (await ethers.getContractFactory("WrappedNative")).deploy("Wrapped BNB", "WBNB");
+    expect(await w.symbol()).to.equal("WBNB");
+    expect(await w.name()).to.equal("Wrapped BNB");
+    await w.deposit({ value: ethers.parseEther("1") });
+    expect(await w.balanceOf(a.address)).to.equal(ethers.parseEther("1"));
+    await a.sendTransaction({ to: await w.getAddress(), value: ethers.parseEther("0.5") });   // plain transfer also wraps
+    expect(await w.balanceOf(a.address)).to.equal(ethers.parseEther("1.5"));
+    await w.withdraw(ethers.parseEther("1.5"));
+    expect(await w.totalSupply()).to.equal(0n);
+  });
+  it("works as the router's wrapped native token (swap native -> token)", async () => {
+    const [a] = await ethers.getSigners();
+    const w = await (await ethers.getContractFactory("WrappedNative")).deploy("Wrapped BNB", "WBNB");
+    const f = await (await ethers.getContractFactory("DexFactory")).deploy();
+    const r = await (await ethers.getContractFactory("DexRouter")).deploy(await f.getAddress(), await w.getAddress());
+    const t = await (await ethers.getContractFactory("TestToken")).deploy("Test USD", "tUSD", 18, a.address);
+    await t.mint(a.address, ethers.parseEther("1000000"));
+    await t.approve(await r.getAddress(), ethers.MaxUint256);
+    const dl = (await ethers.provider.getBlock("latest"))!.timestamp + 3600;
+    await r.addLiquidityETH(await t.getAddress(), ethers.parseEther("6000"), 0, 0, a.address, dl, { value: ethers.parseEther("10") });
+    const before = await t.balanceOf(a.address);
+    await r.swapExactETHForTokens(0, [await w.getAddress(), await t.getAddress()], a.address, dl, { value: ethers.parseEther("1") });
+    expect((await t.balanceOf(a.address)) - before).to.be.gt(ethers.parseEther("400"));
+  });
+});

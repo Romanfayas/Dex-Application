@@ -3,16 +3,16 @@ import { z } from "zod";
 import { encodeFunctionData, erc20Abi, maxUint256 } from "viem";
 import { routerAbi } from "@dex/abi";
 import { pool } from "./db.js";
-import { deployment } from "./config.js";
+import { deployment, net, publicClient } from "./chains.js";
 import { isAddress } from "./lib/format.js";
 import { bestRoute, type PoolEdge } from "./lib/router.js";
 import { ApiError, tokenMap } from "./routes.js";
-import { publicClient } from "./lib/faucet.js";
 
 const NATIVE = "0x0000000000000000000000000000000000000000";
 // "ETH" (any case) or the zero address mean the chain's native coin; everything else is an ERC-20 address.
-const tokenRef = z.string().refine((s) => s.toUpperCase() === "ETH" || isAddress(s), "must be an address or ETH")
-  .transform((s) => (s.toUpperCase() === "ETH" ? NATIVE : s.toLowerCase()));
+const isNativeRef = (s: string) => [net.native.symbol.toUpperCase(), "ETH", "NATIVE"].includes(s.toUpperCase());
+const tokenRef = z.string().refine((s) => isNativeRef(s) || isAddress(s), "must be a token address or the chain's native coin symbol")
+  .transform((s) => (isNativeRef(s) ? NATIVE : s.toLowerCase()));
 const addr = z.string().refine(isAddress, "invalid address").transform((s) => s.toLowerCase() as `0x${string}`);
 const optAddr = z.preprocess((v) => (v === "" ? undefined : v), addr.optional());   // `?account=` (empty) means "not given"
 
@@ -21,10 +21,9 @@ const optAddr = z.preprocess((v) => (v === "" ? undefined : v), addr.optional())
  * The server never holds keys and never sends anything, so integrators keep custody and can verify the calldata.
  */
 export async function registerSwapRoutes(app: FastifyInstance) {
-  const router = deployment.contracts.router as `0x${string}`;
-  const weth = deployment.contracts.weth.toLowerCase();
-
   app.get("/v1/swap", async (req) => {
+    const router = deployment.contracts.router as `0x${string}`;
+    const weth = deployment.contracts.weth.toLowerCase();
     const q = z.object({
       tokenIn: tokenRef,
       tokenOut: tokenRef,
@@ -39,7 +38,7 @@ export async function registerSwapRoutes(app: FastifyInstance) {
     const inNative = q.tokenIn === NATIVE, outNative = q.tokenOut === NATIVE;
     if (inNative && outNative) throw new ApiError(400, "same_token", "tokenIn and tokenOut must differ");
     const inAddr = inNative ? weth : q.tokenIn, outAddr = outNative ? weth : q.tokenOut;
-    if (inAddr === outAddr) throw new ApiError(400, "same_token", "tokenIn and tokenOut must differ (use the router's WETH wrap for ETH <-> WETH)");
+    if (inAddr === outAddr) throw new ApiError(400, "same_token", `tokenIn and tokenOut must differ (wrap or unwrap ${net.native.symbol} <-> the wrapped coin with the wrap button)`);
     const to = q.recipient ?? q.account;
     if (!to) throw new ApiError(400, "recipient_required", "Provide `recipient` (or `account`): the address that receives the output");
 

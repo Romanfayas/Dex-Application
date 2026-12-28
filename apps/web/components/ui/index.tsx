@@ -15,7 +15,7 @@ export function Spinner({ className }: { className?: string }) {
 type IconToken = { symbol: string; color?: string | null };
 export function TokenIcon({ token, size = 28 }: { token?: IconToken; size?: number }) {
   const sym = (token?.symbol ?? "?").replace(/^t/, "");
-  const color = token?.color ?? "#7c5cff";
+  const color = token?.color ?? "#e8c99b";
   return (
     <span
       className="inline-grid shrink-0 place-items-center rounded-full font-bold text-white shadow-inner ring-1 ring-white/15"

@@ -2,17 +2,17 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { tokenLaunchpadAbi } from "@dex/abi";
 import { pool } from "./db.js";
-import { deployment } from "./config.js";
+import { currentChain, deployment, publicClient } from "./chains.js";
 import { isAddress, num } from "./lib/format.js";
 import { tokenMap } from "./routes.js";
-import { publicClient } from "./lib/faucet.js";
 
 // Token launches come straight from the launchpad contract's events (the contract is the source of truth for
 // the LP lock, so no extra indexer table is needed). Results are cached for a few seconds.
 const EVENT = tokenLaunchpadAbi.find((x) => x.type === "event" && x.name === "TokenLaunched")!;
 
-let cache: { at: number; logs: any[] } | null = null;
 export async function launchLogs() {
+  const scratch = currentChain().scratch;
+  const cache = scratch.get("launchLogs") as { at: number; logs: any[] } | undefined;
   const address = deployment.contracts.launchpad as `0x${string}` | undefined;
   if (!address) return [];
   if (cache && Date.now() - cache.at < 3000) return cache.logs;
@@ -23,14 +23,13 @@ export async function launchLogs() {
     const to = from + STEP - 1n > latest ? latest : from + STEP - 1n;
     out.push(...await publicClient.getLogs({ address, event: EVENT as any, fromBlock: from, toBlock: to }));
   }
-  cache = { at: Date.now(), logs: out };
+  scratch.set("launchLogs", { at: Date.now(), logs: out });
   return out;
 }
 
 export async function registerLaunchRoutes(app: FastifyInstance) {
-  const padAddr = deployment.contracts.launchpad as `0x${string}` | undefined;
-
   app.get("/v1/launches", async (req) => {
+    const padAddr = deployment.contracts.launchpad as `0x${string}` | undefined;
     if (!padAddr) return { enabled: false, launches: [] };
     const q = z.object({
       creator: z.string().refine(isAddress).transform((s) => s.toLowerCase()).optional(),

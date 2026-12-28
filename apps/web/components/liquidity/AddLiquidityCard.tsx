@@ -4,7 +4,8 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { erc20Abi, formatUnits, maxUint256 } from "viem";
-import { useAccount, usePublicClient, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useReadContract, useSwitchChain } from "wagmi";
+import { useWrite } from "@/hooks/useWrite";
 import { routerAbi } from "@dex/abi";
 import { Spinner, TokenIcon } from "@/components/ui";
 import { useToast } from "@/components/ui/Toast";
@@ -14,13 +15,15 @@ import { useMounted } from "@/hooks/useMounted";
 import { usePair } from "@/hooks/usePair";
 import { useSettings } from "@/hooks/useSettings";
 import { chainDeadline } from "@/hooks/useSwap";
-import { CHAIN_ID, CONTRACTS, activeChain } from "@/lib/config";
+import { CHAIN_ID, CONTRACTS, NATIVE_SYMBOL, WRAPPED_SYMBOL, activeChain } from "@/lib/config";
 import { cn, formatAmount, formatInput, friendlyError, fmtPrice, parseAmount } from "@/lib/format";
-import { TOKENS, type Token, bySymbol, sameToken, wrapped } from "@/lib/tokens";
+import { NATIVE, TOKENS, type Token, bySymbol, sameToken, wrapped } from "@/lib/tokens";
+import { refreshWhenIndexed } from "@/lib/refreshIndexed";
 
 function useAllowanceOf(token?: Token) {
   const { address } = useAccount();
   return useReadContract({
+    chainId: CHAIN_ID,
     address: token?.address, abi: erc20Abi, functionName: "allowance", args: address ? [address, CONTRACTS.router] : undefined,
     query: { enabled: !!address && !!token && !token.isNative, refetchInterval: 15_000 },
   });
@@ -31,13 +34,13 @@ export function AddLiquidityCard({ initialA, initialB }: { initialA?: string | n
   const { address, isConnected, chainId } = useAccount();
   const { openConnectModal } = useConnectModal();
   const { switchChain } = useSwitchChain();
-  const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const { writeContractAsync } = useWrite();
   const { settings } = useSettings();
   const toast = useToast();
   const qc = useQueryClient();
 
-  const [tokenA, setTokenA] = useState<Token>(bySymbol(initialA) ?? bySymbol("ETH") ?? TOKENS[0]);
+  const [tokenA, setTokenA] = useState<Token>(bySymbol(initialA) ?? NATIVE);
   const [tokenB, setTokenB] = useState<Token>(bySymbol(initialB) ?? bySymbol("tUSDC") ?? TOKENS[1]);
   const [amtA, setAmtA] = useState("");
   const [amtB, setAmtB] = useState("");
@@ -120,6 +123,7 @@ export function AddLiquidityCard({ initialA, initialB }: { initialA?: string | n
       setAmtA(""); setAmtB("");
       refresh(); pair.refetch();
       for (const k of ["readContract", "readContracts", "balance"]) qc.invalidateQueries({ queryKey: [k] });
+      refreshWhenIndexed(qc);
     } catch (e) {
       toast.push({ kind: "error", title: "Could not add liquidity", description: friendlyError(e) });
     } finally { setBusy(null); }
@@ -129,7 +133,7 @@ export function AddLiquidityCard({ initialA, initialB }: { initialA?: string | n
     if (!mounted) return { label: "Loading…", disabled: true };
     if (!isConnected) return { label: "Connect wallet", onClick: () => openConnectModal?.() };
     if (wrongNetwork) return { label: `Switch to ${activeChain.name}`, onClick: () => switchChain({ chainId: CHAIN_ID }) };
-    if (sameWrapped) return { label: "ETH and WETH are the same pool token", disabled: true };
+    if (sameWrapped) return { label: `${NATIVE_SYMBOL} and ${WRAPPED_SYMBOL} are the same pool token`, disabled: true };
     if (busy) return { label: <><Spinner /> {busy}</>, disabled: true };
     if (!a || !b || a === 0n || b === 0n) return { label: "Enter amounts", disabled: true };
     if (insufficientA) return { label: `Insufficient ${tokenA.symbol} balance`, disabled: true };

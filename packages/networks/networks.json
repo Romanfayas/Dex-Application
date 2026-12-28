@@ -1,0 +1,73 @@
+{
+  "networks": [
+    {
+      "id": "local",
+      "env": "local",
+      "chainId": 31337,
+      "name": "Hardhat Local",
+      "schema": "local",
+      "envPrefix": "LOCAL",
+      "rpcUrls": [
+        "http://127.0.0.1:8545"
+      ],
+      "confirmations": 0,
+      "pollMs": 1500
+    },
+    {
+      "id": "sepolia",
+      "env": "testnet",
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "schema": "sepolia",
+      "envPrefix": "SEPOLIA",
+      "rpcUrls": [
+        "https://ethereum-sepolia-rpc.publicnode.com",
+        "https://11155111.rpc.thirdweb.com"
+      ],
+      "confirmations": 2,
+      "pollMs": 6000
+    },
+    {
+      "id": "bsc-testnet",
+      "env": "testnet",
+      "chainId": 97,
+      "name": "BNB Smart Chain Testnet",
+      "schema": "bsc_testnet",
+      "envPrefix": "BSC_TESTNET",
+      "rpcUrls": [
+        "https://bsc-testnet-rpc.publicnode.com",
+        "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+        "https://data-seed-prebsc-2-s1.bnbchain.org:8545"
+      ],
+      "confirmations": 3,
+      "pollMs": 4000
+    },
+    {
+      "id": "ethereum",
+      "env": "mainnet",
+      "chainId": 1,
+      "name": "Ethereum",
+      "schema": "ethereum",
+      "envPrefix": "ETHEREUM",
+      "rpcUrls": [
+        "https://ethereum-rpc.publicnode.com"
+      ],
+      "confirmations": 12,
+      "pollMs": 6000
+    },
+    {
+      "id": "bsc",
+      "env": "mainnet",
+      "chainId": 56,
+      "name": "BNB Smart Chain",
+      "schema": "bsc",
+      "envPrefix": "BSC",
+      "rpcUrls": [
+        "https://bsc-rpc.publicnode.com",
+        "https://bsc-dataseed.bnbchain.org"
+      ],
+      "confirmations": 15,
+      "pollMs": 3000
+    }
+  ]
+}

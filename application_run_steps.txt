@@ -1,0 +1,14 @@
+cd "/Users/fayas/Downloads/ICO-Application/Dex Application"
+
+pnpm install                                        # first time only
+docker compose -f infra/docker-compose.yml up -d    # Postgres on :5433
+
+export DEPLOYER_PRIVATE_KEY=0x...                   # your test wallet key, in this terminal only (never stored)
+
+CHAIN_ENV=testnet scripts/app.sh up                 # ONE app for every testnet: app :3110  admin :3120  API :4110
+                                                    # switch Sepolia / BNB testnet inside the app (header menu)
+CHAIN_ENV=testnet scripts/app.sh status
+CHAIN_ENV=testnet scripts/app.sh down
+
+# production later (after deploying contracts on each mainnet):
+# CHAIN_ENV=mainnet ALLOW_MAINNET=true KEEPER_PRIVATE_KEY=0x... scripts/app.sh up

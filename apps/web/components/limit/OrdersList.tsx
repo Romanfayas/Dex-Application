@@ -6,7 +6,7 @@ import { Skeleton, TokenIcon } from "@/components/ui";
 import { useLimitOrder } from "@/hooks/useLimitOrder";
 import { useMounted } from "@/hooks/useMounted";
 import { api } from "@/lib/api";
-import { txUrl } from "@/lib/config";
+import { NATIVE_SYMBOL, txUrl } from "@/lib/config";
 import { cn, formatAmount, fmtPrice, shortAddr, timeAgo } from "@/lib/format";
 import type { ApiOrder } from "@/lib/types";
 
@@ -31,10 +31,10 @@ function Row({ o, onCancel, cancelling }: { o: ApiOrder; onCancel: (id: string) 
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase", badge[o.status])} data-testid="order-status">{o.status}</span>
         <TokenIcon token={o.tokenIn} size={18} />
-        <span className="font-semibold">{formatAmount(big(o.amountIn), o.tokenIn.decimals)} {o.nativeIn ? "ETH" : o.tokenIn.symbol}</span>
+        <span className="font-semibold">{formatAmount(big(o.amountIn), o.tokenIn.decimals)} {o.nativeIn ? NATIVE_SYMBOL : o.tokenIn.symbol}</span>
         <span className="text-faint">→</span>
         <TokenIcon token={o.tokenOut} size={18} />
-        <span className="font-semibold">{o.status === "filled" && o.amountOut ? formatAmount(big(o.amountOut), o.tokenOut.decimals) : `≥ ${formatAmount(min, o.tokenOut.decimals)}`} {o.nativeOut ? "ETH" : o.tokenOut.symbol}</span>
+        <span className="font-semibold">{o.status === "filled" && o.amountOut ? formatAmount(big(o.amountOut), o.tokenOut.decimals) : `≥ ${formatAmount(min, o.tokenOut.decimals)}`} {o.nativeOut ? NATIVE_SYMBOL : o.tokenOut.symbol}</span>
         <span className="ml-auto text-xs text-muted">#{o.id}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

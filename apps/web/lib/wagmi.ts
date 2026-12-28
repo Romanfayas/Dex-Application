@@ -4,8 +4,7 @@ import { connectorsForWallets, type Wallet } from "@rainbow-me/rainbowkit";
 import { coinbaseWallet, injectedWallet, metaMaskWallet, walletConnectWallet } from "@rainbow-me/rainbowkit/wallets";
 import { createConfig, createConnector, fallback, http } from "wagmi";
 import { mock } from "wagmi/connectors";
-import { sepolia } from "viem/chains";
-import { APP_NAME, DEMO_ACCOUNTS, ENABLE_DEMO_WALLET, IS_LOCAL, RPC_URL, WALLETCONNECT_PROJECT_ID, activeChain, localChain } from "./config";
+import { APP_NAME, CHAINS, DEMO_ACCOUNTS, ENABLE_DEMO_WALLET, IS_LOCAL, VIEM_CHAINS, WALLETCONNECT_PROJECT_ID, localChain } from "./config";
 
 const demoIcon =
   "data:image/svg+xml;utf8," +
@@ -47,15 +46,17 @@ function buildConnectors() {
   return connectorsForWallets(groups, { appName: APP_NAME, projectId });
 }
 
-// activeChain is local OR sepolia depending on NEXT_PUBLIC_NETWORK; typed loosely so both compile.
-const chain = activeChain as typeof localChain;
+// wagmi knows EVERY chain of the environment, so the wallet can follow the app's network switch
+// (the app asks the wallet to switch; wagmi/RainbowKit add the chain to the wallet if it is missing).
+const chains = VIEM_CHAINS as unknown as readonly [typeof localChain, ...(typeof localChain)[]];
 export const wagmiConfig = createConfig({
-  chains: [chain],
+  chains,
   connectors: buildConnectors(),
   ssr: true,
-  transports: {
-    [chain.id]: IS_LOCAL
-      ? http(RPC_URL, { batch: true })
-      : fallback([http(RPC_URL, { batch: true }), http(sepolia.rpcUrls.default.http[0], { batch: true })]),
-  },
+  transports: Object.fromEntries(
+    CHAINS.map((c, i) => [
+      VIEM_CHAINS[i].id,
+      IS_LOCAL ? http(c.rpcUrls[0], { batch: true }) : fallback(c.rpcUrls.map((u) => http(u, { batch: true }))),
+    ]),
+  ) as unknown as Record<31337, ReturnType<typeof http>>,
 });

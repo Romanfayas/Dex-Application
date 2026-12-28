@@ -16,9 +16,18 @@ import { useSettings } from "@/hooks/useSettings";
 import { useAllowance } from "@/hooks/useSwap";
 import { useTokenStats } from "@/hooks/useTokenStats";
 import { RiskWarning } from "@/components/tokens/Risk";
-import { CHAIN_ID, activeChain } from "@/lib/config";
+import { CHAIN_ID, NATIVE_SYMBOL, WRAPPED_SYMBOL, activeChain } from "@/lib/config";
 import { cn, formatAmount, formatInput, fmtPrice, fmtUsd, parseAmount } from "@/lib/format";
-import { TOKENS, type Token, allTokens, bySymbol, sameToken, wrapped } from "@/lib/tokens";
+import { useRef } from "react";
+import { NATIVE, TOKENS, type Token, allTokens, byAddress, bySymbol, sameToken, wrapped } from "@/lib/tokens";
+import { useTokenList } from "@/hooks/useTokenList";
+
+function resolveSwapParam(q: string | null): Token | undefined {
+  if (!q) return undefined;
+  const trimmed = q.trim();
+  if (!trimmed) return undefined;
+  return byAddress(trimmed) ?? bySymbol(trimmed) ?? bySymbol(`t${trimmed}`);
+}
 
 export function SwapCard({ onPairChange }: { onPairChange?: (a: Token, b: Token) => void }) {
   const mounted = useMounted();
@@ -27,13 +36,47 @@ export function SwapCard({ onPairChange }: { onPairChange?: (a: Token, b: Token)
   const { switchChain, isPending: switching } = useSwitchChain();
   const { settings } = useSettings();
 
-  const [tokenIn, setTokenIn] = useState<Token>(bySymbol("ETH") ?? TOKENS[0]);
+  const [tokenIn, setTokenIn] = useState<Token>(NATIVE);
   const [tokenOut, setTokenOut] = useState<Token>(bySymbol("tUSDC") ?? TOKENS[1]);
   const [amount, setAmount] = useState("");
   const [picker, setPicker] = useState<"in" | "out" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [invertRate, setInvertRate] = useState(false);
   const [showDetails, setShowDetails] = useState(true);
+  const tokenList = useTokenList();
+  const appliedParams = useRef(false);
+
+  // Respect ?in=tWBTC&out=tUNI (or addresses/unprefixed symbols) when launched from the orbital dial or deep links
+  useEffect(() => {
+    if (appliedParams.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const rawIn = params.get("in");
+    const rawOut = params.get("out");
+    if (!rawIn && !rawOut) { appliedParams.current = true; return; }
+    const pIn = resolveSwapParam(rawIn);
+    const pOut = resolveSwapParam(rawOut);
+    if (pIn && pOut && !sameToken(pIn, pOut)) {
+      setTokenIn(pIn);
+      setTokenOut(pOut);
+      appliedParams.current = true;
+    } else if (pIn && (!rawOut || tokenList.length > 0)) {
+      setTokenIn(pIn);
+      if (sameToken(pIn, tokenOut)) {
+        const alt = allTokens().find((t) => !sameToken(t, pIn));
+        if (alt) setTokenOut(alt);
+      }
+      if (!rawOut) appliedParams.current = true;
+    } else if (pOut && (!rawIn || tokenList.length > 0)) {
+      setTokenOut(pOut);
+      if (sameToken(pOut, tokenIn)) {
+        const alt = allTokens().find((t) => !sameToken(t, pOut));
+        if (alt) setTokenIn(alt);
+      }
+      if (!rawIn) appliedParams.current = true;
+    }
+    // Wait until dynamic token list loads if one of the requested tokens wasn't found yet
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokenList.length]);
 
   useEffect(() => onPairChange?.(tokenIn, tokenOut), [tokenIn, tokenOut, onPairChange]);
 
@@ -71,7 +114,7 @@ export function SwapCard({ onPairChange }: { onPairChange?: (a: Token, b: Token)
   const setMax = (fraction = 1) => {
     if (balIn === undefined) return;
     let v = balIn;
-    if (tokenIn.isNative) { const reserve = 10n ** 16n; v = v > reserve ? v - reserve : 0n; } // keep ~0.01 ETH for gas
+    if (tokenIn.isNative) { const reserve = 10n ** 16n; v = v > reserve ? v - reserve : 0n; } // keep ~0.01 of the native coin for gas
     v = (v * BigInt(Math.round(fraction * 10_000))) / 10_000n;
     setAmount(formatInput(v, tokenIn.decimals, tokenIn.decimals));
   };
@@ -178,7 +221,7 @@ export function SwapCard({ onPairChange }: { onPairChange?: (a: Token, b: Token)
           )}
         </div>
       )}
-      {quote && quote.kind !== "swap" && <p className="mt-3 px-2 text-xs text-muted">{quote.kind === "wrap" ? "Wrapping ETH into WETH is 1:1 with no fee." : "Unwrapping WETH to ETH is 1:1 with no fee."}</p>}
+      {quote && quote.kind !== "swap" && <p className="mt-3 px-2 text-xs text-muted">{quote.kind === "wrap" ? `Wrapping ${NATIVE_SYMBOL} into ${WRAPPED_SYMBOL} is 1:1 with no fee.` : `Unwrapping ${WRAPPED_SYMBOL} to ${NATIVE_SYMBOL} is 1:1 with no fee.`}</p>}
       {impact > 5 && quote && <p className="mt-3 rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-xs text-down">⚠ High price impact. You will lose a significant part of your funds to the pool&apos;s price curve.</p>}
 
       <button className={cn("mt-3 w-full !rounded-2xl !py-4 text-base", action.tone === "danger" ? "btn-danger" : "btn-primary")}

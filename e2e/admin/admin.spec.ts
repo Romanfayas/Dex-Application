@@ -35,6 +35,25 @@ async function openAdmin(page: Page, tab = "overview") {
 const nav = (page: Page, tab: string) => page.getByTestId(`admin-nav-${NAV[tab] ?? tab}`).click();
 
 test.describe("Admin console (separate app)", () => {
+  test("All chains: per-chain cards and environment totals come from one API; the chain selector lists only this environment's chains", async ({ page, request }) => {
+    const errors = trackErrors(page);
+    await openAdmin(page);
+    const { token } = await (await pwLogin(request, ADMIN_EMAIL, ADMIN_PASSWORD)).json();
+    const api = await (await request.get(`${API}/v1/admin/chains?chain=local`, auth(token))).json();   // the same data the page shows, straight from the API
+    expect(api.env).toBe("local");
+    expect(api.chains.map((c: any) => c.id)).toEqual(["local"]);
+    expect(api.totals.tvlUsd).toBeGreaterThan(0);
+    expect(api.totals.volumeTotalUsd).toBeGreaterThan(0);                              // all-time volume really is summed (not an unquoted-alias 0)
+    expect((await request.get(`${API}/v1/admin/chains`)).status()).toBe(401);          // admin-only
+    await page.goto("/chains");
+    await expect(page.getByTestId("admin-allchains")).toHaveAttribute("data-env", "local");
+    await expect(page.getByTestId("chain-card-local")).toContainText("Hardhat Local");
+    await page.getByTestId("admin-chain-select").click();
+    await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    expect(errors).toEqual([]);
+  });
+
   test("API sign-in: the right e-mail + password gets a session; everything else is refused", async ({ request }) => {
     expect((await request.get(`${API}/v1/admin/overview`)).status()).toBe(401);
     expect((await request.get(`${API}/v1/admin/overview`, auth("garbage.token"))).status()).toBe(401);
@@ -119,8 +138,15 @@ test.describe("Admin console (separate app)", () => {
     await page.goto("/");
     await expect(page.getByTestId("admin-signin")).toBeVisible();
     await expect(page.getByTestId("admin-nav")).toHaveCount(0);                        // nothing is shown before sign-in
-    await page.getByTestId("admin-demo-fill").click();                                 // the local hint fills in the demo login
-    await expect(page.getByTestId("admin-email")).toHaveValue(ADMIN_EMAIL);
+    // the sign-in screen never shows or pre-fills credentials
+    const signin = (await page.getByTestId("admin-signin").innerText()).toLowerCase();
+    expect(signin).not.toContain("admin@demo.com");
+    expect(signin).not.toContain("admin@123");
+    await expect(page.getByTestId("admin-demo-hint")).toHaveCount(0);
+    await expect(page.getByTestId("admin-email")).toHaveValue("");
+    await expect(page.getByTestId("admin-password")).toHaveValue("");
+    await page.getByTestId("admin-email").fill(ADMIN_EMAIL);
+    await page.getByTestId("admin-password").fill(ADMIN_PASSWORD);
     await page.getByTestId("admin-login-btn").click();
     await expect(page.getByTestId("admin-who")).toHaveText(ADMIN_EMAIL, { timeout: 15_000 });
     await expect(page.getByTestId("admin-overview")).toBeVisible();                    // the whole console works with no wallet
@@ -189,9 +215,11 @@ test.describe("Admin console (separate app)", () => {
   test("orders & plans tab: filters work and every maker is visible", async ({ page, request }) => {
     await openAdmin(page, "activity");
     await expect(page.getByTestId("adm-order-row").first()).toBeVisible();
-    await page.getByTestId("adm-orders-filter").selectOption("filled");
+    await page.getByTestId("adm-orders-filter").click();
+    await page.getByRole("option", { name: "Filled" }).click();
     await expect.poll(async () => page.getByTestId("adm-order-row").evaluateAll((els) => els.every((e) => e.getAttribute("data-status") === "filled") && els.length > 0)).toBe(true);
-    await page.getByTestId("adm-orders-filter").selectOption("expired");
+    await page.getByTestId("adm-orders-filter").click();
+    await page.getByRole("option", { name: "Expired" }).click();
     await expect(page.getByTestId("adm-orders-empty").or(page.locator('[data-testid="adm-order-row"][data-status="expired"]').first())).toBeVisible();
     const all = (await adminGet(request, "/v1/admin/dca")).plans as any[];
     await expect(page.getByTestId("adm-plan-row")).toHaveCount(Math.min(all.length, 50));
@@ -230,8 +258,10 @@ test.describe("Admin console (separate app)", () => {
     expect((await request.post(`${API}/v1/admin/flags`, { ...auth(TOKEN), data: { token: "0x00000000000000000000000000000000000000aa", status: "hidden" } })).status()).toBe(404);
 
     await openAdmin(page, "tokens");
-    await page.getByTestId("adm-flag-token").selectOption(tok.address);
-    await page.getByTestId("adm-flag-status").selectOption("flagged");
+    await page.getByTestId("adm-flag-token").click();
+    await page.locator(`[role="option"][data-value="${tok.address}"]`).click();
+    await page.getByTestId("adm-flag-status").click();
+    await page.locator('[role="option"][data-value="flagged"]').click();
     await page.getByTestId("adm-flag-reason").fill("Impersonates a stablecoin");
     await page.getByTestId("adm-flag-btn").click();
     await expect(page.locator(`[data-testid="adm-flag-row"][data-symbol="${SYM}"][data-status="flagged"]`)).toBeVisible({ timeout: 15_000 });
@@ -302,7 +332,8 @@ test.describe("Admin console (separate app)", () => {
 
     // add a farm for a pool that has none
     const before = farms0.farms.length;
-    await page.getByTestId("adm-add-select").selectOption({ index: 1 });
+    await page.getByTestId("adm-add-select").click();
+    await page.getByRole("listbox").getByRole("option").first().click();
     await page.getByTestId("adm-add-alloc").fill("15");
     await page.getByTestId("adm-add-btn").click();
     await expect(page.getByText("Farm added").first()).toBeVisible({ timeout: 45_000 });

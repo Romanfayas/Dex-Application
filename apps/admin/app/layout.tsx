@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Operator console. Not for end users.",
   robots: { index: false, follow: false },   // never show up in search engines
 };
-export const viewport: Viewport = { themeColor: "#07080f", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#040406", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

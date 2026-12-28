@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { usePublicClient } from "wagmi";
 import { routerAbi } from "@dex/abi";
 import { api } from "@/lib/api";
-import { CONTRACTS } from "@/lib/config";
+import { CONTRACTS, CHAIN_ID } from "@/lib/config";
 import { type Token, sameToken, wrapped } from "@/lib/tokens";
 
 export interface Quote {
@@ -27,7 +27,7 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) =>
  * The chain is the source of truth, so quoting works even if the backend is down.
  */
 export function useQuote(tokenIn?: Token, tokenOut?: Token, amountIn?: bigint) {
-  const client = usePublicClient();
+  const client = usePublicClient({ chainId: CHAIN_ID });
   const enabled = !!client && !!tokenIn && !!tokenOut && !!amountIn && amountIn > 0n && !sameToken(tokenIn, tokenOut);
   const wrapOnly = !!tokenIn && !!tokenOut && wrapped(tokenIn) === wrapped(tokenOut);
 

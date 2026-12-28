@@ -2,10 +2,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { lpFarmAbi, testTokenAbi } from "@dex/abi";
 import { pool } from "./db.js";
-import { deployment } from "./config.js";
+import { deployment, publicClient } from "./chains.js";
 import { isAddress, num } from "./lib/format.js";
 import { tokenMap } from "./routes.js";
-import { publicClient } from "./lib/faucet.js";
 
 const SECONDS_PER_YEAR = 365 * 86400;
 const h = (v: bigint, d = 18) => Number(v) / 10 ** d;
@@ -13,9 +12,8 @@ const h = (v: bigint, d = 18) => Number(v) / 10 ** d;
 // Yield farming. State lives on-chain (LpFarm), so we read it directly rather than indexing events;
 // USD values come from the DB's pool TVL / token prices.
 export async function registerFarmRoutes(app: FastifyInstance) {
-  const farmAddr = deployment.contracts.farm as `0x${string}` | undefined;
-
   app.get("/v1/farms", async (req) => {
+    const farmAddr = deployment.contracts.farm as `0x${string}` | undefined;
     if (!farmAddr) return { enabled: false, farms: [] };
     const { account } = z.object({ account: z.string().refine(isAddress).transform((s) => s.toLowerCase() as `0x${string}`).optional() }).parse(req.query);
     const read = <T extends string>(functionName: T, args?: readonly unknown[]) =>

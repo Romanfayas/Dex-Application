@@ -1,14 +1,17 @@
-import { API_URL } from "./config";
-import type { ApiDcaPlan, ApiFarms, ApiLaunch, ApiOrder, DiscoverTab, ApiPool, ApiQuote, ApiToken, Candle, GlobalStats, Health, HistoryItem, PoolTx, Position } from "./types";
+import { API_URL, NETWORK } from "./config";
+import type { ApiChain, ApiDcaPlan, ApiFarms, ApiLaunch, ApiOrder, DiscoverTab, ApiPool, ApiQuote, ApiToken, Candle, GlobalStats, Health, HistoryItem, PoolTx, Position } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public data?: any) { super(message); }
 }
 
+/** Every request names the chain the visitor is on (the API serves all chains of the environment). */
+export const withChain = (path: string) => `${path}${path.includes("?") ? "&" : "?"}chain=${NETWORK}`;
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
+    res = await fetch(`${API_URL}${withChain(path)}`, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
   } catch {
     throw new ApiError(0, "network", "Cannot reach the API");
   }
@@ -19,6 +22,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => req<Health>("/healthz"),
+  chains: () => req<{ env: string; default: string | null; chains: ApiChain[] }>("/v1/chains"),
   tokens: () => req<{ tokens: ApiToken[] }>("/v1/tokens").then((r) => r.tokens),
   discover: (tab: DiscoverTab, limit = 20) => req<{ tab: DiscoverTab; tokens: ApiToken[] }>(`/v1/discover?tab=${tab}&limit=${limit}`).then((r) => r.tokens),
   token: (a: string) => req<{ token: ApiToken; pools: ApiPool[] }>(`/v1/tokens/${a}`),
@@ -42,8 +46,14 @@ export const api = {
   launches: (creator?: string) => req<{ enabled: boolean; launches: ApiLaunch[] }>(`/v1/launches${creator ? `?creator=${creator}` : ""}`).then((r) => r.launches),
   quote: (tokenIn: string, tokenOut: string, amountIn: string) =>
     req<ApiQuote>(`/v1/quote?tokenIn=${tokenIn}&tokenOut=${tokenOut}&amountIn=${amountIn}`),
+  faucetStatus: (address: string) =>
+    req<{
+      address: string;
+      cooldownSec: number;
+      claimed: Record<string, { amount: string; txHash: string | null; claimedAt: string; nextClaimAt: string; retryAfterSec: number }>;
+    }>(`/v1/faucet/status?address=${encodeURIComponent(address)}`),
   faucet: (address: string, token: string) =>
-    req<{ ok: boolean; txHash: string; symbol: string; amount: string; decimals: number }>("/v1/faucet", {
+    req<{ ok: boolean; txHash: string; symbol: string; amount: string; decimals: number; nextClaimAt?: string; retryAfterSec?: number }>("/v1/faucet", {
       method: "POST", body: JSON.stringify({ address, token }),
     }),
 };

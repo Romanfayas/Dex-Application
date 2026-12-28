@@ -2,10 +2,10 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { lpFarmAbi } from "@dex/abi";
 import { pool } from "./db.js";
-import { config, deployment } from "./config.js";
+import { config } from "./config.js";
+import { adminAddresses, allSlots, currentChain, deployment, faucet, forEachChain, isAdminWallet, net, publicClient } from "./chains.js";
 import { isAddress, num } from "./lib/format.js";
-import { GoogleAuthError, PasswordAuthError, adminAddresses, checkPassword, isAdminEmail, isAdminWallet, isGoogleAdmin, issueToken, verifyGoogleIdToken, verifyToken, adminAccountCount } from "./lib/adminAuth.js";
-import { faucetAddress, publicClient } from "./lib/faucet.js";
+import { GoogleAuthError, PasswordAuthError, checkPassword, isAdminEmail, isGoogleAdmin, issueToken, verifyGoogleIdToken, verifyToken, adminAccountCount } from "./lib/adminAuth.js";
 import { keeperStats } from "./keeper.js";
 import { launchLogs } from "./launchpad.js";
 import { ApiError, tokenMap } from "./routes.js";
@@ -29,7 +29,7 @@ export interface RevenuePolicy {
   sweptTotalUsd: number;
 }
 
-const revenuePolicy: RevenuePolicy = {
+const newPolicy = (): RevenuePolicy => ({
   feeSwitchEnabled: true,
   swapProtocolBps: 5,
   limitOrderBps: 10,
@@ -38,12 +38,19 @@ const revenuePolicy: RevenuePolicy = {
   treasurySharePct: 50,
   buybackSharePct: 30,
   lpIncentiveSharePct: 20,
-  treasuryAddress: adminAddresses[0] ?? "",
+  treasuryAddress: adminAddresses()[0] ?? "",
   dailyGasCostUsd: 18,
   updatedAt: new Date().toISOString(),
   updatedBy: "default",
   lastSweepAt: null,
   sweptTotalUsd: 0,
+});
+/** The revenue policy of the current chain (each chain has its own treasury and fee settings). */
+const policy = (): RevenuePolicy => {
+  const scratch = currentChain().scratch;
+  let p = scratch.get("revenuePolicy") as RevenuePolicy | undefined;
+  if (!p) { p = newPolicy(); scratch.set("revenuePolicy", p); }
+  return p;
 };
 
 async function audit(actor: string, action: string, detail: object = {}, txHash?: string | null) {
@@ -94,7 +101,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get("/v1/admin/me", async (req) => ({ email: requireAdmin(req), wallets: adminAddresses }));
+  app.get("/v1/admin/me", async (req) => ({ email: requireAdmin(req), wallets: adminAddresses() }));
 
   // ------------------------------------------------------------------ overview
   app.get("/v1/admin/overview", async (req) => {
@@ -102,7 +109,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     const t0 = Date.now();
     await pool.query("SELECT 1");
     const dbMs = Date.now() - t0;
-    const st = (await pool.query(`SELECT last_block, head_block, updated_at FROM indexer_state WHERE key='main'`)).rows[0];
+    const st = (await pool.query(`SELECT last_block, head_block, updated_at, EXTRACT(EPOCH FROM (now() - updated_at)) * 1000 AS age_ms FROM indexer_state WHERE key='main'`)).rows[0];
     let head: number | null = null, rpcMs: number | null = null;
     try { const t1 = Date.now(); head = Number(await publicClient.getBlockNumber()); rpcMs = Date.now() - t1; } catch { /* rpc down */ }
 
@@ -118,7 +125,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     const plans = Object.fromEntries((await pool.query(`SELECT status, COUNT(*)::int n FROM dca_plans GROUP BY status`)).rows.map((r) => [r.status, r.n]));
 
     const bal = async (a?: string | null) => (a ? (await publicClient.getBalance({ address: a as `0x${string}` }).catch(() => null)) : null);
-    const [keeperBal, faucetBal] = await Promise.all([bal(keeperStats.address), bal(faucetAddress)]);
+    const [keeperBal, faucetBal] = await Promise.all([bal(keeperStats.address), bal(faucet.address)]);
 
     // farm health: is it funded, and for how long at the current emission rate?
     let farm: any = null;
@@ -131,16 +138,55 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     }
 
     return {
-      now: Date.now(), network: deployment.network, chainId: deployment.chainId, admins: adminAddresses, adminEmails: adminAccountCount(),
+      now: Date.now(), network: deployment.network, chainId: deployment.chainId, admins: adminAddresses(), adminEmails: adminAccountCount(),
       health: {
         db: { ok: true, ms: dbMs }, rpc: { ok: head !== null, blockNumber: head, ms: rpcMs },
-        indexer: st ? { lastBlock: Number(st.last_block), lagBlocks: head !== null ? Math.max(0, head - Number(st.last_block)) : null, stale: Date.now() - new Date(st.updated_at).getTime() > 30_000, updatedAt: st.updated_at } : null,
+        indexer: st ? { lastBlock: Number(st.last_block), lagBlocks: head !== null ? Math.max(0, head - Number(st.last_block)) : null, stale: Number(st.age_ms) > 30_000, updatedAt: st.updated_at } : null,
       },
       stats: { tvlUsd: num(s.tvl), volume24hUsd: num(s.vol24), tx24h: Number(s.tx24), swaps: Number(s.swaps), pools: Number(s.pools), tokens: Number(s.tokens), traders: Number(s.traders), orders, plans, flags: Number(s.flags) },
       keeper: { ...keeperStats, enabled: config.keeperEnabled, intervalMs: config.keeperIntervalMs, balanceWei: keeperBal === null ? null : keeperBal.toString() },
-      faucet: { enabled: config.faucetEnabled, address: faucetAddress, balanceWei: faucetBal === null ? null : faucetBal.toString(), claims24h: Number(s.claims24), cooldownSec: config.faucetCooldownSec, usdPerClaim: config.faucetUsdPerClaim },
+      faucet: { enabled: config.faucetEnabled, address: faucet.address, balanceWei: faucetBal === null ? null : faucetBal.toString(), claims24h: Number(s.claims24), cooldownSec: config.faucetCooldownSec, usdPerClaim: config.faucetUsdPerClaim },
       farm,
       contracts: deployment.contracts,
+    };
+  });
+
+  // ------------------------------------------------------------------ all chains at a glance
+  // One row per chain of the environment plus totals, so an operator sees the whole business without switching chains.
+  app.get("/v1/admin/chains", async (req) => {
+    requireAdmin(req);
+    const rows = await forEachChain(async (c) => {
+      const s = (await pool.query(`
+        SELECT (SELECT COALESCE(SUM(tvl_usd),0) FROM pools) tvl,
+               (SELECT COALESCE(SUM(amount_usd),0) FROM swaps WHERE block_time > now() - interval '24 hours') vol24,
+               (SELECT COUNT(*) FROM swaps WHERE block_time > now() - interval '24 hours') tx24,
+               (SELECT COALESCE(SUM(amount_usd),0) FROM swaps) vol_all,
+               (SELECT COUNT(*) FROM swaps) swaps, (SELECT COUNT(*) FROM pools) pools, (SELECT COUNT(*) FROM tokens) tokens,
+               (SELECT COUNT(DISTINCT account) FROM swaps) traders,
+               (SELECT COUNT(*) FROM faucet_claims WHERE claimed_at > now() - interval '24 hours') claims24`)).rows[0];
+      const st = (await pool.query(`SELECT last_block, EXTRACT(EPOCH FROM (now() - updated_at)) * 1000 AS age_ms FROM indexer_state WHERE key='main'`)).rows[0];
+      let head: number | null = null, rpcMs: number | null = null;
+      try { const t1 = Date.now(); head = Number(await publicClient.getBlockNumber()); rpcMs = Date.now() - t1; } catch { /* rpc down */ }
+      const bal = async (a?: string | null) => (a ? (await publicClient.getBalance({ address: a as `0x${string}` }).catch(() => null)) : null);
+      const [keeperBal, faucetBal] = await Promise.all([bal(keeperStats.address), bal(faucet.address)]);
+      return {
+        id: c.id, name: net.name, shortName: net.shortName, chainId: net.chainId, env: net.env, native: net.native.symbol, explorer: net.explorer,
+        tvlUsd: num(s.tvl), volume24hUsd: num(s.vol24), fees24hUsd: num(s.vol24) * 0.003, volumeTotalUsd: num(s.vol_all),
+        tx24h: Number(s.tx24), swaps: Number(s.swaps), pools: Number(s.pools), tokens: Number(s.tokens), traders: Number(s.traders), faucetClaims24h: Number(s.claims24),
+        rpc: { ok: head !== null, blockNumber: head, ms: rpcMs },
+        indexer: st ? { lastBlock: Number(st.last_block), lagBlocks: head !== null ? Math.max(0, head - Number(st.last_block)) : null, stale: Number(st.age_ms) > 30_000 } : null,
+        keeper: { running: !!keeperStats.running, paused: !!keeperStats.paused, address: keeperStats.address ?? null, balanceWei: keeperBal === null ? null : keeperBal.toString(), filled: keeperStats.filled ?? 0, errors: keeperStats.errors ?? 0 },
+        faucet: { enabled: config.faucetEnabled && !!faucet.address, address: faucet.address, balanceWei: faucetBal === null ? null : faucetBal.toString() },
+      };
+    });
+    const chains = rows.map((r) => r.value ?? { id: r.chain.id, name: r.chain.net.name, error: r.error ?? "unavailable" });
+    const ok = rows.flatMap((r) => (r.value ? [r.value] : []));
+    const sum = (f: (x: (typeof ok)[number]) => number) => ok.reduce((a, x) => a + f(x), 0);
+    return {
+      env: config.chainEnv,
+      totals: { tvlUsd: sum((x) => x.tvlUsd), volume24hUsd: sum((x) => x.volume24hUsd), fees24hUsd: sum((x) => x.fees24hUsd), volumeTotalUsd: sum((x) => x.volumeTotalUsd), swaps: sum((x) => x.swaps), tx24h: sum((x) => x.tx24h), pools: sum((x) => x.pools), traders: sum((x) => x.traders) },
+      chains,
+      disabled: allSlots().filter((s) => !s.enabled).map((s) => ({ id: s.id, name: s.net.name, reason: s.reason })),
     };
   });
 
@@ -264,7 +310,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
 
     // Token reference prices (WETH & NOVA if indexed)
     const tokenList = [...tokens.values()];
-    const wethToken = tokenList.find((t) => t.symbol === "WETH" || t.symbol === "ETH");
+    const wethToken = tokenList.find((t) => t.address === deployment.contracts.weth.toLowerCase());   // the wrapped native coin (WETH / WBNB)
     const novaToken = tokenList.find((t) => t.symbol.toUpperCase().includes("NOVA"));
     const ethPriceUsd = wethToken?.priceUsd && wethToken.priceUsd > 0 ? wethToken.priceUsd : 3200;
     const novaPriceUsd = novaToken?.priceUsd && novaToken.priceUsd > 0 ? novaToken.priceUsd : 0;
@@ -295,7 +341,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         return {
           kind: "launch" as const,
           title: `Launched ${String(a.symbol)}`,
-          subtitle: `${ethAmt.toFixed(3)} ETH initial LP`,
+          subtitle: `${ethAmt.toFixed(3)} ${net.native.symbol} initial LP`,
           amountUsd: ethAmt * ethPriceUsd,
           txHash: String(l.transactionHash),
           ts: blk ? new Date(Number(blk.timestamp) * 1000).toISOString() : new Date().toISOString(),
@@ -434,7 +480,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
         };
       }),
       recentEvents,
-      policy: revenuePolicy,
+      policy: policy(),
     };
   });
 
@@ -454,7 +500,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     }).parse(req.body);
     const totalPct = Math.round(body.treasurySharePct + body.buybackSharePct + body.lpIncentiveSharePct);
     if (totalPct !== 100) throw new ApiError(400, "invalid_split", "Revenue split percentages must add up to 100%");
-    Object.assign(revenuePolicy, body, { updatedAt: new Date().toISOString(), updatedBy: who });
+    Object.assign(policy(), body, { updatedAt: new Date().toISOString(), updatedBy: who });
     await audit(who, "revenue_policy_update", {
       feeSwitchEnabled: body.feeSwitchEnabled,
       swapProtocolBps: body.swapProtocolBps,
@@ -465,7 +511,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       buybackSharePct: body.buybackSharePct,
       lpIncentiveSharePct: body.lpIncentiveSharePct,
     });
-    return { ok: true, policy: revenuePolicy };
+    return { ok: true, policy: policy() };
   });
 
   app.post("/v1/admin/revenue/sweep", async (req) => {
@@ -474,10 +520,10 @@ export async function registerAdminRoutes(app: FastifyInstance) {
       amountUsd: z.number().min(0).max(1_000_000_000),
       treasuryAddress: addr.or(z.literal("")),
     }).parse(req.body);
-    revenuePolicy.lastSweepAt = new Date().toISOString();
-    revenuePolicy.sweptTotalUsd += amountUsd;
+    policy().lastSweepAt = new Date().toISOString();
+    policy().sweptTotalUsd += amountUsd;
     await audit(who, "revenue_sweep_preview", { amountUsd, treasuryAddress, mode: "preview" });
-    return { ok: true, lastSweepAt: revenuePolicy.lastSweepAt, sweptTotalUsd: revenuePolicy.sweptTotalUsd };
+    return { ok: true, lastSweepAt: policy().lastSweepAt, sweptTotalUsd: policy().sweptTotalUsd };
   });
 
   // ------------------------------------------------------------------ service controls
@@ -535,7 +581,7 @@ export async function registerAdminRoutes(app: FastifyInstance) {
     const b = z.object({ token: addr, status: z.enum(["flagged", "hidden"]), reason: z.string().trim().max(200).default("") }).parse(req.body);
     const t = (await tokenMap()).get(b.token);
     if (!t) throw new ApiError(404, "unknown_token", "The indexer has not seen this token");
-    if (t.symbol === "WETH" || t.isStable) throw new ApiError(400, "protected_token", `${t.symbol} cannot be flagged: it is core to the exchange`);
+    if (t.address === deployment.contracts.weth.toLowerCase() || t.isStable) throw new ApiError(400, "protected_token", `${t.symbol} cannot be flagged: it is core to the exchange`);
     await pool.query(
       `INSERT INTO token_flags(token,status,reason,created_by) VALUES($1,$2,$3,$4)
        ON CONFLICT (token) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason, created_by=EXCLUDED.created_by, created_at=now()`, [b.token, b.status, b.reason, who]);

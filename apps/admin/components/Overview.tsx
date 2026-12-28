@@ -6,9 +6,9 @@ import { Skeleton, StatCard } from "@/components/ui";
 import { useAdminAction, useAdminData } from "@/hooks/useAdminData";
 import type { AdminOverview, AdminRevenue } from "@/lib/admin";
 import { cn, formatAmount, fmtUsd, shortAddr } from "@/lib/format";
-
+import { addressUrl, NATIVE_SYMBOL } from "@/lib/config";
 const Dot = ({ ok, warn }: { ok: boolean; warn?: boolean }) => <span className={cn("inline-block size-2.5 rounded-full", ok ? (warn ? "bg-warn" : "bg-up") : "bg-down")} />;
-const eth = (wei: string | null) => (wei === null ? "-" : `${formatAmount(BigInt(wei), 18, 4)} ETH`);
+const eth = (wei: string | null) => (wei === null ? "-" : `${formatAmount(BigInt(wei), 18, 4)} ${NATIVE_SYMBOL}`);
 
 export function Overview({ token, onExpire }: { token: string; onExpire: () => void }) {
   const q = useAdminData<AdminOverview>("/v1/admin/overview", token, onExpire);
@@ -17,7 +17,7 @@ export function Overview({ token, onExpire }: { token: string; onExpire: () => v
   const d = q.data;
   if (!d) return <Skeleton className="h-96" />;
   const k = d.keeper, f = d.faucet, h = d.health;
-  const lowGas = (wei: string | null) => wei !== null && BigInt(wei) < 5n * 10n ** 16n;   // < 0.05 ETH
+  const lowGas = (wei: string | null) => wei !== null && BigInt(wei) < 5n * 10n ** 16n;   // < 0.05 of the native coin
   const farmLow = d.farm?.runwayDays !== null && d.farm?.runwayDays !== undefined && d.farm.runwayDays < 30;
 
   // Compute live owner profit preview from /v1/admin/revenue
@@ -49,10 +49,10 @@ export function Overview({ token, onExpire }: { token: string; onExpire: () => v
 
       {/* Owner Profit Spotlight Banner */}
       <section
-        className="relative overflow-hidden rounded-3xl border border-brand/35 p-5 shadow-glow sm:p-6"
+        className="relative overflow-hidden rounded-2xl border border-brand/30 p-5 shadow-glow sm:p-6"
         style={{
           background:
-            "radial-gradient(500px 220px at 8% 0%, rgba(46,229,157,0.18), transparent 65%), radial-gradient(520px 260px at 95% 0%, rgba(124,92,255,0.28), transparent 65%), linear-gradient(145deg, rgba(18,20,42,0.96), rgba(10,12,26,0.96))",
+            "radial-gradient(500px 220px at 8% 0%, rgba(46,229,157,0.12), transparent 65%), radial-gradient(520px 260px at 95% 0%, rgba(232,201,155,0.16), transparent 65%), linear-gradient(145deg, rgba(14,15,19,0.98), rgba(7,8,10,0.98))",
         }}
         data-testid="ov-profit-banner"
       >
@@ -95,13 +95,13 @@ export function Overview({ token, onExpire }: { token: string; onExpire: () => v
         <div className="card relative overflow-hidden p-5">
           <p className="label">TVL</p>
           <p className="tabular mt-2 text-2xl font-semibold tracking-tight sm:text-3xl"><span data-testid="ov-tvl" data-value={d.stats.tvlUsd}>{fmtUsd(d.stats.tvlUsd)}</span></p>
-          <div className="mt-2.5 opacity-80"><Sparkline data={tvlSeries} color="#7c5cff" height={24} /></div>
+          <div className="mt-2.5 opacity-85"><Sparkline data={tvlSeries} color="#e8c99b" height={24} /></div>
         </div>
         <div className="card relative overflow-hidden p-5">
           <p className="label">24h volume</p>
           <p className="tabular mt-2 text-2xl font-semibold tracking-tight sm:text-3xl"><span data-testid="ov-vol" data-value={d.stats.volume24hUsd}>{fmtUsd(d.stats.volume24hUsd)}</span></p>
           <p className="mt-1 text-xs text-muted">{d.stats.tx24h} swaps</p>
-          <div className="mt-1.5 opacity-80"><Sparkline data={volSeries} color="#22d3ee" height={22} /></div>
+          <div className="mt-1.5 opacity-85"><Sparkline data={volSeries} color="#2ee59d" height={22} /></div>
         </div>
         <div className="card relative overflow-hidden p-5">
           <p className="label">Total Pool Fees (0.30%)</p>
@@ -169,13 +169,31 @@ export function Overview({ token, onExpire }: { token: string; onExpire: () => v
         </section>
       </div>
 
-      <section className="card overflow-x-auto" data-testid="ov-contracts">
-        <h2 className="border-b border-line px-5 py-3 font-semibold">Contracts</h2>
-        <table className="w-full min-w-[480px] text-sm"><tbody className="divide-y divide-line">
-          {Object.entries(d.contracts).map(([name, a]) => (
-            <tr key={name} data-testid="contract-row" data-name={name}><td className="td text-muted">{name}</td><td className="td tabular text-right">{a}</td></tr>
-          ))}
-        </tbody></table>
+      <section className="card overflow-hidden" data-testid="ov-contracts">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+          <h2 className="font-semibold text-ink">Contracts</h2>
+          <span className="chip !py-0.5 text-[11px]">{Object.keys(d.contracts).length} deployed</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm">
+            <thead className="border-b border-line bg-white/[0.02]">
+              <tr><th className="th">Contract</th><th className="th text-right">Address</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {Object.entries(d.contracts).map(([name, a]) => {
+                const url = addressUrl(a);
+                return (
+                  <tr key={name} className="transition hover:bg-white/[0.025]" data-testid="contract-row" data-name={name}>
+                    <td className="td font-medium text-ink/90">{name}</td>
+                    <td className="td text-right font-mono text-xs text-muted">
+                      {url ? <a href={url} target="_blank" rel="noreferrer" className="transition hover:text-gold hover:underline">{a} ↗</a> : a}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

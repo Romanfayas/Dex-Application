@@ -1,5 +1,5 @@
 import { API_URL } from "./config";
-import { ApiError } from "./api";
+import { ApiError, withChain } from "./api";
 import type { ApiToken } from "./types";
 
 export interface AdminOverview {
@@ -20,6 +20,20 @@ export interface AdminPlan {
   intervalSecs: number; nextExec: string; totalIn: string; totalOut: string; createdAt: string;
 }
 export interface AdminFlag { token: string; status: "flagged" | "hidden"; reason: string; createdBy: string; createdAt: string; symbol: string; name: string }
+export interface AdminChainRow {
+  id: string; name: string; shortName: string; chainId: number; env: string; native: string; explorer: string | null;
+  tvlUsd: number; volume24hUsd: number; fees24hUsd: number; volumeTotalUsd: number; tx24h: number; swaps: number; pools: number; tokens: number; traders: number; faucetClaims24h: number;
+  rpc: { ok: boolean; blockNumber: number | null; ms: number | null };
+  indexer: { lastBlock: number; lagBlocks: number | null; stale: boolean } | null;
+  keeper: { running: boolean; paused: boolean; address: string | null; balanceWei: string | null; filled: number; errors: number };
+  faucet: { enabled: boolean; address: string | null; balanceWei: string | null };
+}
+export interface AdminAllChains {
+  env: string;
+  totals: { tvlUsd: number; volume24hUsd: number; fees24hUsd: number; volumeTotalUsd: number; swaps: number; tx24h: number; pools: number; traders: number };
+  chains: (AdminChainRow | { id: string; name: string; error: string })[];
+  disabled: { id: string; name: string; reason?: string }[];
+}
 export interface AuditEntry { id: string; actor: string; action: string; detail: Record<string, unknown>; txHash: string | null; createdAt: string }
 
 export interface RevenuePolicy {
@@ -99,7 +113,7 @@ export const saveSession = (s: AdminSession | null) => { if (s) sessionStorage.s
 export async function adminReq<T>(path: string, token: string | null, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${API_URL}${withChain(path)}`, {
       method: init.method ?? "GET",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.method && init.method !== "GET" ? JSON.stringify(init.body ?? {}) : undefined,

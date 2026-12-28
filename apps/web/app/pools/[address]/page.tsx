@@ -6,20 +6,25 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { PriceChart } from "@/components/charts/PriceChart";
 import { Change, EmptyState, ErrorBox, PairIcons, Skeleton, StatCard, TokenIcon } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { txUrl } from "@/lib/config";
 import { cn, formatAmount, fmtPrice, fmtUsd, shortAddr, timeAgo } from "@/lib/format";
 import type { ApiToken } from "@/lib/types";
 
 const raw = (v: string, t: ApiToken) => formatAmount(BigInt(v.split(".")[0] || "0"), t.decimals);
 
+// A pool made a moment ago is unknown to the API until the indexer has read its block (about 10-40 s on a public testnet):
+// keep asking for a while instead of showing an error.
+const retryWhileIndexing = (n: number, e: unknown) => (e instanceof ApiError && e.status === 404 ? n < 40 : n < 1);
+
 export default function PoolPage() {
   const { address } = useParams<{ address: string }>();
   const [invert, setInvert] = useState(false);
-  const pool = useQuery({ queryKey: ["pool", address], queryFn: () => api.pool(address), retry: 1 });
+  const pool = useQuery({ queryKey: ["pool", address], queryFn: () => api.pool(address), retry: retryWhileIndexing, retryDelay: 3000 });
   const txs = useQuery({ queryKey: ["poolTxs", address], queryFn: () => api.poolTxs(address, 25), refetchInterval: 20_000 });
   const p = pool.data;
 
+  if (!p && pool.failureCount > 0 && !pool.isError) return <div className="mx-auto max-w-xl"><div className="card p-6 text-center text-sm text-muted" data-testid="pool-indexing">Your pool is confirmed on-chain. Waiting for the indexer to pick it up, this page will open by itself…</div></div>;
   if (pool.isError) return <div className="mx-auto max-w-xl"><ErrorBox message="Pool not found or API unreachable." onRetry={() => pool.refetch()} /></div>;
 
   const base = invert ? p?.token1 : p?.token0, quote = invert ? p?.token0 : p?.token1;
@@ -38,7 +43,7 @@ export default function PoolPage() {
           </div>
         ) : <Skeleton className="h-14 w-72" />}
         <div className="flex gap-2">
-          <Link href="/swap" className="btn-secondary">Swap</Link>
+          <Link href={p ? `/swap?in=${p.token0.address}&out=${p.token1.address}` : "/swap"} className="btn-secondary" data-testid="pool-swap">Swap</Link>
           {p && <Link href={`/liquidity?a=${p.token0.symbol}&b=${p.token1.symbol}`} className="btn-primary">Add liquidity</Link>}
         </div>
       </div>

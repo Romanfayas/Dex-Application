@@ -6,6 +6,7 @@ import { erc20Abi } from "viem";
 import { useAccount, useBalance, useReadContracts } from "wagmi";
 import { useTokenList } from "@/hooks/useTokenList";
 import { type Token } from "@/lib/tokens";
+import { CHAIN_ID } from "@/lib/config";
 
 /** Balances (raw bigint) keyed by lowercase token address. Native ETH uses the zero address key. */
 export function useBalances(tokensArg?: Token[]) {
@@ -16,10 +17,10 @@ export function useBalances(tokensArg?: Token[]) {
   const erc20 = useMemo(() => tokens.filter((t) => !t.isNative), [tokens]);
 
   const reads = useReadContracts({
-    contracts: erc20.map((t) => ({ address: t.address, abi: erc20Abi, functionName: "balanceOf" as const, args: [address!] })),
+    contracts: erc20.map((t) => ({ chainId: CHAIN_ID, address: t.address, abi: erc20Abi, functionName: "balanceOf" as const, args: [address!] })),
     query: { enabled: !!address, refetchInterval: 15_000 },
   });
-  const eth = useBalance({ address, query: { enabled: !!address, refetchInterval: 15_000 } });
+  const eth = useBalance({ chainId: CHAIN_ID, address, query: { enabled: !!address, refetchInterval: 15_000 } });
 
   const balances = useMemo(() => {
     const m: Record<string, bigint> = {};

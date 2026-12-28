@@ -1,4 +1,5 @@
 import { formatUnits, parseUnits } from "viem";
+import { NATIVE_SYMBOL } from "./config";
 
 const nf = (max: number, min = 0) => new Intl.NumberFormat("en-US", { maximumFractionDigits: max, minimumFractionDigits: min });
 
@@ -81,7 +82,7 @@ export function friendlyError(e: unknown): string {
   if (/user rejected|User denied|rejected the request/i.test(msg)) return "Transaction rejected in wallet";
   if (/INSUFFICIENT_OUTPUT_AMOUNT/.test(msg)) return "Price moved beyond your slippage tolerance. Try increasing slippage.";
   if (/EXPIRED/.test(msg)) return "Transaction deadline expired. Please try again.";
-  if (/insufficient funds/i.test(msg)) return "Not enough ETH to pay for gas";
+  if (/insufficient funds/i.test(msg)) return `Not enough ${NATIVE_SYMBOL} to pay for gas`;
   if (/exceeds balance|transfer amount exceeds/i.test(msg)) return "Insufficient token balance";
   if (/INSUFFICIENT_LIQUIDITY/.test(msg)) return "Not enough liquidity in this pool";
   return msg.length > 140 ? msg.slice(0, 140) + "…" : msg;

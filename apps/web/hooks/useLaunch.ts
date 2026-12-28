@@ -3,18 +3,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { decodeEventLog } from "viem";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient } from "wagmi";
+import { useWrite } from "@/hooks/useWrite";
 import { tokenLaunchpadAbi } from "@dex/abi";
 import { useToast } from "@/components/ui/Toast";
-import { CONTRACTS } from "@/lib/config";
+import { CONTRACTS, CHAIN_ID } from "@/lib/config";
 import { friendlyError } from "@/lib/format";
+import { refreshWhenIndexed } from "@/lib/refreshIndexed";
 
 export interface LaunchResult { token: `0x${string}`; pair: `0x${string}`; lockId: bigint; txHash: `0x${string}`; symbol: string }
 
 export function useLaunch() {
   const { address } = useAccount();
-  const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const { writeContractAsync } = useWrite();
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function useLaunch() {
       }
       toast.update(id, { kind: "success", title: `${p.symbol} launched`, description: "Pool created and liquidity locked", txHash: hash });
       refresh();
+      refreshWhenIndexed(qc);
       return out;
     } catch (e) {
       toast.update(id, { kind: "error", title: "Launch failed", description: friendlyError(e) });

@@ -11,3 +11,8 @@ services/indexer/bin
 coverage
 .DS_Store
 .run
+services/indexer/indexer
+e2e/test-results*
+e2e/playwright-report*
+.next-*
+.playwright-mcp

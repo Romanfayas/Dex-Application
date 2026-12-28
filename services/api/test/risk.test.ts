@@ -14,6 +14,18 @@ describe("assessRisk", () => {
     const r = assessRisk({ ...healthy, isTest: true }, NOW);
     assert.equal(r.level, "info"); assert.deepEqual(r.flags.map((f) => f.code), ["test_token"]);
   });
+  it("the deployment's own seeded tokens are never 'new' and only get informational liquidity notes, launched tokens keep the warnings", () => {
+    const fresh = "2026-12-22T11:00:00Z";
+    const own = assessRisk({ ...healthy, isTest: true, tvlUsd: 10, firstPoolAt: fresh }, NOW);
+    assert.equal(own.level, "info");
+    assert.deepEqual(own.flags.map((f) => f.code), ["very_low_liquidity", "test_token"]);
+    assert.equal(assessRisk({ ...healthy, isTest: true, tvlUsd: 10_000, firstPoolAt: fresh }, NOW).level, "info");
+    const launched = assessRisk({ ...healthy, isTest: false, tvlUsd: 10, firstPoolAt: fresh }, NOW);
+    assert.equal(launched.level, "high");
+    assert.deepEqual(launched.flags.map((f) => f.code), ["very_low_liquidity", "new_token"]);
+    assert.equal(assessRisk({ ...healthy, isTest: true, priceUsd: 0 }, NOW).level, "high");   // real problems still alarm
+    assert.equal(assessRisk({ ...healthy, isTest: true, priceChange24h: 80 }, NOW).level, "high");
+  });
   it("liquidity thresholds: <$1k high, <$25k warn, otherwise none", () => {
     assert.equal(assessRisk({ ...healthy, tvlUsd: 500 }, NOW).level, "high");
     assert.deepEqual(codes({ tvlUsd: 500 }), ["very_low_liquidity"]);
@@ -39,7 +51,7 @@ describe("assessRisk", () => {
   it("level is the maximum across flags", () => {
     const r = assessRisk({ ...healthy, isTest: true, tvlUsd: 5_000, firstPoolAt: "2026-12-22T11:00:00Z", priceUsd: 0 }, NOW);
     assert.equal(r.level, "high");
-    assert.ok(r.flags.length >= 4);
+    assert.ok(r.flags.length >= 3);
   });
   it("a moderator flag is always high risk and carries the reason", () => {
     const r = assessRisk({ ...healthy, adminFlag: { status: "flagged", reason: "copycat of USDC" } }, NOW);

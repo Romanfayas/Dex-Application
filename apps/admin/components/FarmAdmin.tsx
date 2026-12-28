@@ -6,7 +6,7 @@ import { erc20Abi } from "viem";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount, useReadContract, useWriteContract } from "wagmi";
 import { lpFarmAbi } from "@dex/abi";
-import { PairIcons, Skeleton, TokenIcon } from "@/components/ui";
+import { PairIcons, Select, Skeleton, TokenIcon, type SelectOption } from "@/components/ui";
 import { useAdminData, useAdminTx } from "@/hooks/useAdminData";
 import type { AdminOverview } from "@/lib/admin";
 import { api } from "@/lib/api";
@@ -19,7 +19,7 @@ const name = (f: ApiFarm) => (f.kind === "lp" ? `${f.token0?.symbol} / ${f.token
 function AllocRow({ f, onSave, disabled }: { f: ApiFarm; onSave: (pid: number, v: number) => Promise<boolean>; disabled: boolean }) {
   const [v, setV] = useState(f.allocPoint);
   return (
-    <tr data-testid="adm-farm-row" data-pid={f.pid} data-alloc={f.allocPoint} data-name={name(f)}>
+    <tr className="transition hover:bg-white/[0.025]" data-testid="adm-farm-row" data-pid={f.pid} data-alloc={f.allocPoint} data-name={name(f)}>
       <td className="td"><span className="flex items-center gap-2">{f.kind === "lp" ? <PairIcons a={f.token0 ?? undefined} b={f.token1 ?? undefined} size={24} /> : <TokenIcon token={f.token ?? undefined} size={24} />}<span className="font-medium">{name(f)}</span></span></td>
       <td className="td tabular text-right text-muted">{(f.allocShare * 100).toFixed(1)}%</td>
       <td className="td tabular text-right text-muted">{fmtUsd(f.tvlUsd)}</td>
@@ -57,6 +57,15 @@ export function FarmAdmin({ token, onExpire }: { token: string; onExpire: () => 
   const amt = parseAmount(emission, 18), fundAmt = parseAmount(fund, 18);
   const send = <A extends "setRewardPerSecond" | "setAllocPoint" | "addPool">(fn: A, args: any) =>
     () => writeContractAsync({ address: contracts.farm, abi: lpFarmAbi, functionName: fn as any, args } as any);
+
+  const poolOptions: SelectOption[] = candidates.map((p) => ({
+    value: p.address,
+    label: `${p.token0.symbol} / ${p.token1.symbol}`,
+    description: p.address.slice(0, 10) + "…" + p.address.slice(-4),
+    searchText: `${p.token0.symbol} ${p.token1.symbol} ${p.address}`,
+    icon: <PairIcons a={p.token0} b={p.token1} size={22} />,
+    meta: <span className="tabular text-xs font-semibold text-muted">{fmtUsd(p.tvlUsd)}</span>,
+  }));
 
   return (
     <div className="space-y-6" data-testid="admin-farms">
@@ -112,13 +121,26 @@ export function FarmAdmin({ token, onExpire }: { token: string; onExpire: () => 
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold">Add a farm</h2>
         {candidates.length === 0 ? <p className="text-sm text-muted" data-testid="adm-add-none">Every pool already has a farm.</p> : (
-          <div className="flex flex-wrap gap-2">
-            <select className="input !w-auto min-w-48" value={addPair} onChange={(e) => setAddPair(e.target.value)} data-testid="adm-add-select">
-              <option value="">Choose a pool…</option>
-              {candidates.map((p) => <option key={p.address} value={p.address}>{p.token0.symbol} / {p.token1.symbol} · {fmtUsd(p.tvlUsd)}</option>)}
-            </select>
-            <input className="input tabular !w-28" inputMode="numeric" value={addAlloc} onChange={(e) => /^\d*$/.test(e.target.value) && setAddAlloc(e.target.value)} aria-label="Allocation points" data-testid="adm-add-alloc" />
-            <button className="btn-primary !py-2" disabled={!isOwner || !addPair || addAlloc === ""} data-testid="adm-add-btn"
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[240px] flex-1 space-y-1.5 sm:max-w-sm">
+              <span className="label block">Liquidity pool</span>
+              <Select
+                value={addPair}
+                onChange={setAddPair}
+                options={poolOptions}
+                placeholder="Choose a pool…"
+                menuTitle="Eligible LP pools"
+                searchable
+                searchPlaceholder="Search pair…"
+                testId="adm-add-select"
+                minMenuWidth={300}
+              />
+            </div>
+            <div className="w-32 space-y-1.5">
+              <span className="label block">Alloc points</span>
+              <input className="input tabular min-h-[42px]" inputMode="numeric" value={addAlloc} onChange={(e) => /^\d*$/.test(e.target.value) && setAddAlloc(e.target.value)} aria-label="Allocation points" data-testid="adm-add-alloc" />
+            </div>
+            <button className="btn-primary min-h-[42px] px-5" disabled={!isOwner || !addPair || addAlloc === ""} data-testid="adm-add-btn"
               onClick={async () => { if (await tx("Adding farm", "Farm added", "farm_add_pool", { pool: addPair, allocPoint: Number(addAlloc) }, send("addPool", [addPair, BigInt(addAlloc)]))) setAddPair(""); }}>Add farm</button>
           </div>
         )}

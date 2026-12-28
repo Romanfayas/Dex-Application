@@ -25,7 +25,7 @@ export default function PortfolioPage() {
   const { balanceOf, isLoading: balLoading } = useBalances();
   const { priceOf, byAddr, isLoading: statsLoading } = useTokenStats();
   const positions = useQuery({ queryKey: ["positions", address], queryFn: () => api.positions(address!), enabled: !!address, refetchInterval: 20_000 });
-  const history = useQuery({ queryKey: ["history", address], queryFn: () => api.history(address!), enabled: !!address, refetchInterval: 20_000 });
+  const history = useQuery({ queryKey: ["history", address], queryFn: () => api.history(address!), enabled: !!address, refetchInterval: 10_000 });
 
   const farms = useQuery({ queryKey: ["farms", address], queryFn: () => api.farms(address!), enabled: !!address && FARMS_ENABLED, refetchInterval: 20_000 });
   const myFarms = (farms.data?.farms ?? []).filter((f) => f.user && f.user.staked !== "0");
@@ -60,12 +60,12 @@ export default function PortfolioPage() {
         {p.totalUsd > 0 ? (
           <>
             <div className="flex h-4 overflow-hidden rounded-full bg-white/5" data-testid="alloc-bar" role="img" aria-label="Portfolio allocation">
-              {p.holdings.map((h) => <div key={h.token.symbol} style={{ width: `${h.share * 100}%`, background: h.token.color ?? "#7c5cff" }} title={`${h.token.symbol} ${(h.share * 100).toFixed(1)}%`} />)}
+              {p.holdings.map((h) => <div key={h.token.symbol} style={{ width: `${h.share * 100}%`, background: h.token.color ?? "#e8c99b" }} title={`${h.token.symbol} ${(h.share * 100).toFixed(1)}%`} />)}
               {p.lpShare > 0 && <div style={{ width: `${p.lpShare * 100}%` }} className="bg-gradient-to-r from-brand to-brand-2" title={`Liquidity ${(p.lpShare * 100).toFixed(1)}%`} />}
               {p.farmShare > 0 && <div style={{ width: `${p.farmShare * 100}%` }} className="bg-up" title={`Farming ${(p.farmShare * 100).toFixed(1)}%`} />}
             </div>
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-              {p.holdings.slice(0, 6).map((h) => <li key={h.token.symbol} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: h.token.color ?? "#7c5cff" }} />{h.token.symbol} {(h.share * 100).toFixed(1)}%</li>)}
+              {p.holdings.slice(0, 6).map((h) => <li key={h.token.symbol} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: h.token.color ?? "#e8c99b" }} />{h.token.symbol} {(h.share * 100).toFixed(1)}%</li>)}
               {p.lpShare > 0 && <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-brand" />Liquidity {(p.lpShare * 100).toFixed(1)}%</li>}
               {p.farmShare > 0 && <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-up" />Farming {(p.farmShare * 100).toFixed(1)}%</li>}
             </ul>

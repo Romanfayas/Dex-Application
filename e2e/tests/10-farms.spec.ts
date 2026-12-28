@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { API, DEMO_ADDR, balanceOfAddr, claim, ensureConnected, hh, resetAllowanceFor, skipChainTime, sym, trackErrors } from "./helpers";
+import { API, DEMO_ADDR, balanceOfAddr, ensureConnected, fundDemo, hh, resetAllowanceFor, skipChainTime, sym, trackErrors } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -46,10 +46,10 @@ test.describe("F5 yield farms", () => {
 
   test("get LP tokens through the app, then stake them (approve + stake)", async ({ page, request }) => {
     const errors = trackErrors(page);
-    await claim(page, "tUSDC");
-    await claim(page, "NOVA");
+    await fundDemo("tUSDC", 20_000n);                              // the faucet drips ~$10, far less than the 5,000 NOVA + tUSDC the pool needs
+    await fundDemo("NOVA", 20_000n);
     await page.goto("/liquidity?a=NOVA&b=tUSDC");
-    await expect(page.getByTestId("rk-account-button")).toBeVisible();
+    await ensureConnected(page);
     await page.getByTestId("liq-a-input").fill("5000");
     await expect(page.getByTestId("liq-b-input")).not.toHaveValue("");
     await page.getByTestId("liq-action").click();

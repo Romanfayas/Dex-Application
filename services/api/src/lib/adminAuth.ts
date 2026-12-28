@@ -5,7 +5,7 @@
 // Wallets are NOT used to sign in: an admin connects the owner wallet later, only to send on-chain transactions.
 import { createHmac, createPublicKey, createVerify, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { config, deployment } from "../config.js";
+import { config } from "../config.js";
 
 /** Google accounts allowed into the console. */
 export const adminEmails: string[] = [...new Set(config.adminEmails)];
@@ -17,9 +17,7 @@ export const isPasswordAdmin = (e: string) => Object.hasOwn(passwordUsers, e.tri
 export const isAdminEmail = (e: string) => isGoogleAdmin(e) || isPasswordAdmin(e);
 export const adminAccountCount = () => new Set([...adminEmails, ...Object.keys(passwordUsers)]).size;
 
-/** Wallets that may send on-chain admin transactions (the deployer owns the contracts, more via ADMIN_ADDRESSES). */
-export const adminAddresses: string[] = [...new Set([deployment.deployer.toLowerCase(), ...config.adminAddresses])];
-export const isAdminWallet = (a: string) => adminAddresses.includes(a.toLowerCase());
+// Wallets that may send on-chain admin transactions are per chain (its deployer owns the contracts): see chains.ts.
 
 const secret = config.adminSecret || randomBytes(32).toString("hex");   // random per boot: restarting logs everyone out
 

@@ -10,7 +10,9 @@
     "seed:local": "hardhat run scripts/seed.ts --network localhost",
     "export:abi": "ts-node scripts/export-abi.ts",
     "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia",
-    "seed:sepolia": "hardhat run scripts/seed-testnet.ts --network sepolia"
+    "seed:sepolia": "hardhat run scripts/seed-testnet.ts --network sepolia",
+    "deploy:bsc": "hardhat run scripts/deploy.ts --network bsc-testnet",
+    "seed:bsc": "hardhat run scripts/seed-testnet.ts --network bsc-testnet"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",

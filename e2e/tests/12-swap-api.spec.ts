@@ -112,7 +112,9 @@ test.describe("F7 swap API for integrators", () => {
     const amountIn = units(20_000, "tUSDC");
     const r = await get(request, { tokenIn: sym("tUSDC").address, tokenOut: sym("tWBTC").address, amountIn: amountIn.toString(), account: TRADER, slippageBps: 0 });
     expect(r.body.quote.minAmountOut).toBe(r.body.quote.amountOut);
-    await marketSwap("tUSDC", "tWBTC", 50_000);                                                // someone buys BTC first: our price is now worse
+    // someone trades first on the first hop of the quoted route (direct or via WETH): our price is now worse
+    const hop: string[] = r.body.quote.symbols;
+    await marketSwap(hop[0], hop[1], 50_000);
     await expect(traderWallet.sendTransaction({ chain: null, to: r.body.tx.to, data: r.body.tx.data })).rejects.toThrow(/INSUFFICIENT_OUTPUT_AMOUNT/);
     // with a tolerant slippage the very same swap goes through
     const ok = await get(request, { tokenIn: sym("tUSDC").address, tokenOut: sym("tWBTC").address, amountIn: amountIn.toString(), account: TRADER, slippageBps: 300 });

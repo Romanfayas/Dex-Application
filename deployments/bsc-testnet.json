@@ -1,0 +1,99 @@
+{
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "deployer": "0x2818bA353dFF5CB15310b438f122110d41D7b995",
+  "deployBlock": 150133339,
+  "contracts": {
+    "weth": "0x53B9F92EE37d50BFef047d8Cd99F7831c7868250",
+    "factory": "0x070E4816fbd71DD352Bfd032FEDcb382393828af",
+    "router": "0x8BB041808c1fDb872F832155d8210677Ff965Bf8",
+    "limitOrderBook": "0xB357C33eA7171A87655585D53a22c82E039e78aC",
+    "dcaVault": "0x4b93c0d1cf5eC1a31576581DDdA136E1db5e9337",
+    "farm": "0x4F6b18477f3651Fb0eC12faA1dB4b0a33c1F60d2",
+    "launchpad": "0xBD95a4a699480042a24fEb08788642527debF181",
+    "rewardToken": "0xf53296AaB19E47b3C7e09dde7709a97F652bbc2e"
+  },
+  "tokens": [
+    {
+      "symbol": "WBNB",
+      "name": "Wrapped BNB",
+      "decimals": 18,
+      "address": "0x53B9F92EE37d50BFef047d8Cd99F7831c7868250",
+      "color": "#F3BA2F",
+      "isTest": false,
+      "isNative": false
+    },
+    {
+      "symbol": "tUSDC",
+      "name": "Test USD Coin",
+      "decimals": 6,
+      "address": "0xf48EC4A1F08Fc88BF8989B74eAF33790FfDE999B",
+      "color": "#2775CA",
+      "isTest": true
+    },
+    {
+      "symbol": "tUSDT",
+      "name": "Test Tether USD",
+      "decimals": 6,
+      "address": "0xb4A4Ad515710356cec8023e3b0C2b84c0bFf644a",
+      "color": "#26A17B",
+      "isTest": true
+    },
+    {
+      "symbol": "tDAI",
+      "name": "Test Dai",
+      "decimals": 18,
+      "address": "0xdaec46620F5B6957603b2EB6f7aCA7aC33D9cBce",
+      "color": "#F5AC37",
+      "isTest": true
+    },
+    {
+      "symbol": "tWBTC",
+      "name": "Test Wrapped BTC",
+      "decimals": 8,
+      "address": "0x41a41b8591a45781E80eF65878791e4E60c0223c",
+      "color": "#F7931A",
+      "isTest": true
+    },
+    {
+      "symbol": "tLINK",
+      "name": "Test Chainlink",
+      "decimals": 18,
+      "address": "0xB6F6131A5c66aFBA81306ac176c685D2c16D2761",
+      "color": "#2A5ADA",
+      "isTest": true
+    },
+    {
+      "symbol": "NOVA",
+      "name": "NovaSwap Reward Token",
+      "decimals": 18,
+      "address": "0xf53296AaB19E47b3C7e09dde7709a97F652bbc2e",
+      "color": "#8B5CF6",
+      "isTest": true
+    },
+    {
+      "symbol": "mBNB",
+      "name": "Mock BNB (test)",
+      "decimals": 18,
+      "address": "0xd9a436B69F1bc377B1EDfdD9e99728183E1c454F",
+      "color": "#F3BA2F",
+      "isTest": true
+    }
+  ],
+  "seeded": true,
+  "seedPrices": {
+    "source": "Binance",
+    "at": "2026-12-23T10:10:08.821Z",
+    "usd": {
+      "WBNB": 451.5,
+      "mBNB": 451.5,
+      "tUSDC": 1,
+      "tUSDT": 1,
+      "tDAI": 1,
+      "tWBTC": 47280.42,
+      "tLINK": 7.74,
+      "NOVA": 0.5
+    }
+  },
+  "seedStage": "swaps"
+}

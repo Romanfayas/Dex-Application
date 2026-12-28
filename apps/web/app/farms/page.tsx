@@ -31,7 +31,8 @@ function StakeModal({ farm, mode, onClose, reward }: { farm: ApiFarm; mode: "sta
 
   const submit = async () => {
     if (!amount || err) return;
-    if (needsApproval) { await approve(farm.pid, farm.lpToken as `0x${string}`, label); return; }
+    // First time: approve, then stake straight away (two wallet prompts) so nobody stops after the approval.
+    if (needsApproval && !(await approve(farm.pid, farm.lpToken as `0x${string}`, label))) return;
     const ok = stake ? await deposit(farm.pid, amount) : await withdraw(farm.pid, amount);
     if (ok) onClose();
   };
@@ -54,7 +55,7 @@ function StakeModal({ farm, mode, onClose, reward }: { farm: ApiFarm; mode: "sta
           <p className="text-xs text-muted">You have no LP tokens. <Link className="text-brand hover:underline" href={`/liquidity?a=${farm.token0?.symbol}&b=${farm.token1?.symbol}`}>Add liquidity first →</Link></p>
         )}
         <button className="btn-primary w-full" disabled={!!err || !!working} onClick={submit} data-testid="farm-confirm">
-          {working ? "Confirm in wallet…" : err ? err : needsApproval ? `Approve ${label}` : stake ? "Stake" : "Unstake"}
+          {working ? "Confirm in wallet…" : err ? err : needsApproval ? `Approve & stake ${label}` : stake ? "Stake" : "Unstake"}
         </button>
       </div>
     </Modal>

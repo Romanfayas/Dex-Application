@@ -8,10 +8,11 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "admin:hash": "tsx scripts/hash-password.ts",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "env CHAIN_ENV=local node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@dex/abi": "workspace:*",
+    "@dex/networks": "workspace:*",
     "@fastify/cors": "^11.0.0",
     "@fastify/rate-limit": "^10.0.0",
     "fastify": "^5.0.0",

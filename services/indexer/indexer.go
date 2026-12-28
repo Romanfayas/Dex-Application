@@ -168,6 +168,9 @@ func (ix *Indexer) loadState(ctx context.Context) (state, error) {
 	return state{LastBlock: last, Hash: hash}, nil
 }
 
+// maxLogAddresses is the most contract addresses one log query may name on public RPC nodes.
+const maxLogAddresses = 10
+
 // step processes at most one batch. Returns true if it made progress.
 func (ix *Indexer) step(ctx context.Context) (bool, error) {
 	head, err := ix.client.BlockNumber(ctx)
@@ -304,13 +307,22 @@ func (ix *Indexer) processRange(ctx context.Context, from, to, head uint64) erro
 	}
 	var swaps, liq int
 	if len(addrs) > 0 {
-		pLogs, err := ix.client.FilterLogs(ctx, ethereum.FilterQuery{
-			FromBlock: fromB, ToBlock: toB,
-			Addresses: addrs,
-			Topics:    [][]common.Hash{{topicSync, topicSwap, topicMint, topicBurn, topicTransfer}},
-		})
-		if err != nil {
-			return fmt.Errorf("pair logs: %w", err)
+		// Public RPC nodes cap how many addresses one eth_getLogs may name (publicnode: 10), so ask in chunks.
+		var pLogs []types.Log
+		for i := 0; i < len(addrs); i += maxLogAddresses {
+			j := i + maxLogAddresses
+			if j > len(addrs) {
+				j = len(addrs)
+			}
+			part, err := ix.client.FilterLogs(ctx, ethereum.FilterQuery{
+				FromBlock: fromB, ToBlock: toB,
+				Addresses: addrs[i:j],
+				Topics:    [][]common.Hash{{topicSync, topicSwap, topicMint, topicBurn, topicTransfer}},
+			})
+			if err != nil {
+				return fmt.Errorf("pair logs: %w", err)
+			}
+			pLogs = append(pLogs, part...)
 		}
 		sortLogs(pLogs)
 		for _, l := range pLogs {
@@ -386,7 +398,7 @@ func (ix *Indexer) processRange(ctx context.Context, from, to, head uint64) erro
 	}
 	if swaps+liq+orders > 0 {
 		if _, err := tx.Exec(ctx, `SELECT pg_notify('dex_events', $1)`,
-			fmt.Sprintf(`{"swaps":%d,"liquidity":%d,"orders":%d,"block":%d}`, swaps, liq, orders, to)); err != nil {
+			fmt.Sprintf(`{"chain":%q,"swaps":%d,"liquidity":%d,"orders":%d,"block":%d}`, ix.cfg.Chain, swaps, liq, orders, to)); err != nil {
 			return err
 		}
 	}

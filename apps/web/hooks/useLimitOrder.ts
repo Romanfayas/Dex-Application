@@ -3,10 +3,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { erc20Abi, maxUint256 } from "viem";
-import { useAccount, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient } from "wagmi";
+import { useWrite } from "@/hooks/useWrite";
 import { limitOrderBookAbi } from "@dex/abi";
 import { useToast } from "@/components/ui/Toast";
-import { CONTRACTS } from "@/lib/config";
+import { CONTRACTS, CHAIN_ID } from "@/lib/config";
 import { friendlyError } from "@/lib/format";
 import { type Token, wrapped } from "@/lib/tokens";
 import { chainDeadline } from "./useSwap";
@@ -15,8 +16,8 @@ export type LimitStep = "idle" | "approving" | "placing" | "success" | "error";
 
 export function useLimitOrder() {
   const { address } = useAccount();
-  const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const { writeContractAsync } = useWrite();
   const toast = useToast();
   const qc = useQueryClient();
   const [step, setStep] = useState<LimitStep>("idle");

@@ -19,9 +19,13 @@ export function trackErrors(page: Page) {
 }
 
 export async function connectDemoWallet(page: Page) {
-  await page.getByTestId("rk-connect-button").click();
+  const account = page.getByTestId("rk-account-button"), connect = page.getByTestId("rk-connect-button");
+  await expect(account.or(connect)).toBeVisible();
+  // the saved wallet session may still be restoring: give it a moment before clicking Connect
+  if (await account.waitFor({ timeout: 1500 }).then(() => true, () => false)) return;
+  await connect.click();
   await page.getByRole("button", { name: "Demo Wallet" }).click();
-  await expect(page.getByTestId("rk-account-button")).toBeVisible();
+  await expect(account).toBeVisible({ timeout: 15_000 });
 }
 
 /** Connected already (session restored after reload) or connect now. */
@@ -55,6 +59,20 @@ export async function resetAllowance(symbol: string) {
   const wallet = createWalletClient({ account: DEMO_ADDR as `0x${string}`, transport: http(rpc) });
   const pub = createPublicClient({ transport: http(rpc) });
   const hash = await wallet.writeContract({ chain: null, address: token, abi: erc20Abi, functionName: "approve", args: [deployment.contracts.router as `0x${string}`, 0n] });
+  await pub.waitForTransactionReceipt({ hash });
+}
+
+/** Tops the demo wallet up with `human` units of a test token (the dev chain's deployer owns them). The faucet only drips ~$10, too little for liquidity/farm flows. */
+export async function fundDemo(symbol: string, human: bigint) {
+  const t = deployment.tokens.find((x) => x.symbol === symbol)!;
+  const owner = (deployment as any).deployer as `0x${string}`;
+  const wallet = createWalletClient({ account: owner, transport: http(rpc) });
+  const pub = createPublicClient({ transport: http(rpc) });
+  const hash = await wallet.writeContract({
+    chain: null, address: t.address as `0x${string}`,
+    abi: [{ type: "function", name: "mint", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [] }],
+    functionName: "mint", args: [DEMO_ADDR as `0x${string}`, human * 10n ** BigInt(t.decimals)],
+  });
   await pub.waitForTransactionReceipt({ hash });
 }
 

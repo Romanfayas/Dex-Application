@@ -7,6 +7,7 @@ import { erc20Abi, isAddress } from "viem";
 import { useReadContracts } from "wagmi";
 import { useTokenList } from "@/hooks/useTokenList";
 import { POPULAR, type Token, colorFor, importToken, sameToken } from "@/lib/tokens";
+import { CHAIN_ID } from "@/lib/config";
 
 export function TokenSelect({
   open, onClose, onSelect, selected, other, balanceOf,
@@ -27,9 +28,9 @@ export function TokenSelect({
   const unknown = isAddress(addr) && list.length === 0;
   const meta = useReadContracts({
     contracts: [
-      { address: addr as `0x${string}`, abi: erc20Abi, functionName: "symbol" },
-      { address: addr as `0x${string}`, abi: erc20Abi, functionName: "name" },
-      { address: addr as `0x${string}`, abi: erc20Abi, functionName: "decimals" },
+      { chainId: CHAIN_ID, address: addr as `0x${string}`, abi: erc20Abi, functionName: "symbol" },
+      { chainId: CHAIN_ID, address: addr as `0x${string}`, abi: erc20Abi, functionName: "name" },
+      { chainId: CHAIN_ID, address: addr as `0x${string}`, abi: erc20Abi, functionName: "decimals" },
     ],
     query: { enabled: unknown, retry: 0 },
   });
